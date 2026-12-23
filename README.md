@@ -1,35 +1,31 @@
-# ABYSS HUNTER — นักล่าแห่งห้วงลึก
+# PAI B — นักล่าแห่งห้วงลึก
 
 A browser-based 3D action RPG built with React, TypeScript, Three.js, and Vite.
 
-## Publish and play
+## Play online
 
-The GitHub Pages deployment workflow is ready. To publish the game, upload the original archive to the repository root with this exact filename:
+The GitHub Pages workflow builds the source archive, applies the PAI B branding and performance patch, then deploys the single-file game.
 
-`develop-abyss-hunter-rpg.zip`
-
-Use **Add file → Upload files**, upload the ZIP, and commit it to `main`. That commit starts the build and deployment automatically.
-
-When the GitHub Actions workflow named **Build and deploy Abyss Hunter** finishes successfully, open:
+Open the game here:
 
 https://krittisak30102552-sys.github.io/PAIRpg/
 
-If the first deployment does not start, open the repository's **Actions** tab and run **Build and deploy Abyss Hunter** manually after the ZIP has been committed.
+## Performance
 
-## Run locally
+The game starts on Medium quality, caps render pixel ratio, uses lighter shadow maps and reduced multisampling, and automatically steps down one quality level when FPS stays below 40 for about 2.5 seconds. High quality remains available in Settings.
 
-After extracting the project archive and installing Node.js 22 or later:
+The particle updater processes live particles only. Dungeon dynamic-light selection also avoids allocating and sorting a temporary list on every frame.
+
+## Development
+
+The original source archive is `develop-abyss-hunter-rpg.zip`. The repository build applies [scripts/prepare-build.mjs](./scripts/prepare-build.mjs) after extracting it.
 
 ```bash
 npm ci
 npm run dev
+npm run build
 ```
 
-Then open the local URL printed by Vite (normally `http://localhost:5173`).
-
-## Development guidance
-
-- See [AGENTS.md](./AGENTS.md) for repository-specific coding rules.
-- See [docs/DEVELOPMENT_WORKFLOW.md](./docs/DEVELOPMENT_WORKFLOW.md) for the plan–inspect–test–implement–verify workflow.
-
-The workflow is inspired by public Superpowers engineering practices. It is repository documentation, not an installation of that project into the ChatGPT runtime.
+Repository workflow guidance:
+- [AGENTS.md](./AGENTS.md)
+- [docs/DEVELOPMENT_WORKFLOW.md](./docs/DEVELOPMENT_WORKFLOW.md)
