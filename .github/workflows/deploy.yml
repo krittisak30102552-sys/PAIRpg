@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'develop-abyss-hunter-rpg.zip'
+      - 'pai-b-source.zip'
       - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -27,12 +28,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
 
-      - name: Check and extract game archive
+      - name: Restore base game and overlay optimized source
         run: |
-          test -f develop-abyss-hunter-rpg.zip
-          unzip -oq develop-abyss-hunter-rpg.zip -d .
+          git show bfa1cef226e54d53ee1707cba2134cc2a2ab94cc:develop-abyss-hunter-rpg.zip > /tmp/pai-b-base.zip
+          unzip -oq /tmp/pai-b-base.zip -d .
+          test -f pai-b-source.zip
+          unzip -oq pai-b-source.zip -d .
+          test -f src/game/ui.ts
+          test -f package-lock.json
 
       - name: Apply PAI B branding and performance improvements
         run: node scripts/prepare-build.mjs
