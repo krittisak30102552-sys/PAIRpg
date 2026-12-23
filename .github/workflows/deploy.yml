@@ -1,0 +1,61 @@
+name: Build and deploy Abyss Hunter
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'develop-abyss-hunter-rpg.zip'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check and extract game archive
+        run: |
+          test -f develop-abyss-hunter-rpg.zip
+          unzip -oq develop-abyss-hunter-rpg.zip -d .
+
+      - name: Configure Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configure Vite for GitHub Pages
+        run: |
+          sed -i '/export default defineConfig({/a\  base: "./",' vite.config.ts
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build game
+        run: npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
