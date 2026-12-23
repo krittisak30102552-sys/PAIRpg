@@ -1,10 +1,12 @@
-name: Build and deploy Abyss Hunter
+name: Build and deploy PAI B
 
 on:
   push:
     branches: [main]
     paths:
       - 'develop-abyss-hunter-rpg.zip'
+      - 'scripts/prepare-build.mjs'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,9 @@ jobs:
         run: |
           test -f develop-abyss-hunter-rpg.zip
           unzip -oq develop-abyss-hunter-rpg.zip -d .
+
+      - name: Apply PAI B branding and performance improvements
+        run: node scripts/prepare-build.mjs
 
       - name: Configure Node
         uses: actions/setup-node@v4
