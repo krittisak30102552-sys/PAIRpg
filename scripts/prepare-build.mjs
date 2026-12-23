@@ -314,3 +314,8 @@ replaceOnce(
     G.input.locked = document.pointerLockElement === canvas;
   });`,
 );
+
+
+// Prevent Pointer Lock from being requested from the reserved Escape key event.
+replaceOnce('src/game/ui.ts', "  const closeModal = () => { if (!cur) return; cur = ''; modal.classList.add('hidden'); modal.innerHTML = ''; G.uiOpen = false; G.paused = false; ui.previewArmed = false; if (G.cine?.kind === 'portal') G.cine = null; ui.requestLock(); };", "  const closeModal = (relock = true) => { if (!cur) return; cur = ''; modal.classList.add('hidden'); modal.innerHTML = ''; G.uiOpen = false; G.paused = false; ui.previewArmed = false; G.input.keys.clear(); G.input.attackHeld = false; G.input.blockHeld = false; if (G.cine?.kind === 'portal') G.cine = null; if (relock) ui.requestLock(); };");
+replaceOnce('src/game/ui.ts', "  ui.escape = () => { if (G.mode === 'menu') { if (cur) { closeModal(); showMenuBase(); } return; } if (cur === 'pause') { closeModal(); return; } if (cur) { closeModal(); return; } if (G.mode === 'lobby' || G.mode === 'dungeon') ui.openPause(); };", "  ui.escape = () => {\n    if (G.mode === 'menu') { if (cur) { closeModal(false); showMenuBase(); } return; }\n    if (cur === 'pause') { closeModal(false); return; }\n    if (cur) { closeModal(false); return; }\n    if (G.mode === 'lobby' || G.mode === 'dungeon') ui.openPause();\n  };");
