@@ -70,10 +70,10 @@ replaceOnce(
   buildComposer(q >= 2 ? 4 : 0); bloom.enabled = q >= 1; bloom.strength = q >= 2 ? 0.55 : 0.4;
   setOutlines(q >= 1); G.fx.setQuality(q);
   for (const w of [lobby, G.dungeon]) { if (w?.sun) { const s = [512, 1024, 2048][q]; w.sun.shadow.mapSize.set(s, s); w.sun.shadow.map?.dispose(); (w.sun.shadow as any).map = null; } }
-  renderer.shadowMap.enabled = true; resize();
+  renderer.shadowMap.enabled = !mobileRenderFallback; resize();
 }`,
   `function applyQuality(q: number) {
-  const level = clamp(Math.round(q), 0, 2);
+  const level = mobileRenderFallback ? 0 : clamp(Math.round(q), 0, 2);
   G.quality = level;
   const dpr = window.devicePixelRatio || 1;
   const dprLimit = [0.8, 1.1, 1.5][level];
@@ -215,6 +215,45 @@ replaceOnce(
 );
 
 
+
+// Mobile diagnostics: show the real startup/runtime error instead of a silent black screen.
+replaceOnce(
+  'src/game/game.ts',
+  "let canvas: HTMLCanvasElement; let lobby: World;",
+  `let canvas: HTMLCanvasElement; let lobby: World;
+function showGraphicsError(title: string, detail: string) {
+  let panel = document.getElementById('graphics-error');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'graphics-error';
+    panel.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px;background:#080d18;color:#fff;font:16px/1.5 system-ui;white-space:pre-wrap;overflow:auto';
+    document.body.appendChild(panel);
+  }
+  panel.textContent = title + '\\n\\n' + detail + '\\n\\nลองเปิดด้วย Chrome เวอร์ชันล่าสุดและรีโหลดหน้าอีกครั้ง';
+}`,
+);
+replaceOnce(
+  'src/game/game.ts',
+  "  const ui = createUI(root); G.ui = ui;",
+  `  window.addEventListener('error', (event) => showGraphicsError('เกมพบข้อผิดพลาด', event.message || 'Unknown error'));
+  window.addEventListener('unhandledrejection', (event) => showGraphicsError('เกมเริ่มทำงานไม่สำเร็จ', String(event.reason?.message || event.reason || 'Unknown rejection')));
+  const ui = createUI(root); G.ui = ui;`,
+);
+replaceOnce(
+  'src/game/game.ts',
+  "  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });",
+  `  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: true, stencil: false, powerPreference: mobileRenderFallback ? 'low-power' : 'high-performance' });
+  } catch (error) {
+    showGraphicsError('อุปกรณ์เริ่มระบบกราฟิก 3D ไม่สำเร็จ', String((error as Error)?.message || error));
+    throw error;
+  }
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    showGraphicsError('การ์ดจอหยุดทำงานชั่วคราว', 'WebGL context lost — กรุณารีโหลดหน้าเกม');
+  }, false);`,
+);
+
 // Mobile fallback: avoid half-float post-processing targets on mobile GPUs/WebViews.
 // The scene is rendered directly when post-processing is unreliable on touch devices.
 replaceOnce(
@@ -242,7 +281,7 @@ replaceOnce(
 replaceOnce(
   'src/game/game.ts',
   'const dprLimit = [0.8, 1.1, 1.5][level];',
-  'const dprLimit = mobileRenderFallback ? 1 : [0.8, 1.1, 1.5][level];',
+  'const dprLimit = mobileRenderFallback ? 0.8 : [0.8, 1.1, 1.5][level];',
 );
 replaceOnce(
   'src/game/game.ts',
