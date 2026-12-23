@@ -7,6 +7,7 @@ on:
       - 'develop-abyss-hunter-rpg.zip'
       - 'pai-b-source.zip'
       - 'pai-b-source (1).zip'
+      - 'pai-b-source (1).zip'
       - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -32,21 +33,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Upload newest user source archive for inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: pai-b-new-source-inspection
-          path: pai-b-source (1).zip
-          if-no-files-found: error
-          retention-days: 1
 
 
-      - name: Restore base game and overlay optimized source
+      - name: Restore base game and overlay newest optimized source
         run: |
           git show bfa1cef226e54d53ee1707cba2134cc2a2ab94cc:develop-abyss-hunter-rpg.zip > /tmp/pai-b-base.zip
           unzip -oq /tmp/pai-b-base.zip -d .
-          test -f pai-b-source.zip
-          unzip -oq pai-b-source.zip -d .
+          test -f "pai-b-source (1).zip"
+          unzip -oq "pai-b-source (1).zip" -d .
           test -f src/game/ui.ts
           test -f package-lock.json
 
