@@ -214,4 +214,108 @@ replaceOnce(
   }`,
 );
 
-console.log('PAI B build preparation applied successfully.');
+
+// Keep the fade overlay from trapping the player on a black frame if a scene
+// transition throws, and never reacquire pointer lock while the main menu is open.
+replaceOnce(
+  'src/game/ui.ts',
+  "  ui.fade = (to: number, ms: number, color = '#000') => new Promise<void>((res) => { G.fading = to === 1 || G.fading; fadeEl.style.transition = `opacity ${ms}ms`; fadeEl.style.background = color; fadeEl.style.opacity = String(to); fadeEl.style.pointerEvents = to ? 'auto' : 'none'; setTimeout(() => { if (to === 0) G.fading = false; res(); }, ms); });",
+  "  ui.clearFade = () => { fadeEl.style.transition = 'none'; fadeEl.style.opacity = '0'; fadeEl.style.pointerEvents = 'none'; void fadeEl.offsetHeight; fadeEl.style.transition = ''; G.fading = false; };\n  ui.fade = (to: number, ms: number, color = '#000') => new Promise<void>((res) => { G.fading = to === 1 || G.fading; fadeEl.style.transition = `opacity ${ms}ms`; fadeEl.style.background = color; fadeEl.style.opacity = String(to); fadeEl.style.pointerEvents = to ? 'auto' : 'none'; setTimeout(() => { if (to === 0) G.fading = false; res(); }, ms); });"
+);
+
+replaceOnce(
+  'src/game/ui.ts',
+  "  ui.requestLock = () => { if (G.input.touch || G.input.dragMode || G.uiOpen || G.paused) return;",
+  "  ui.requestLock = () => { if (G.mode === 'menu' || G.input.touch || G.input.dragMode || G.uiOpen || G.paused) return;"
+);
+
+replaceOnce(
+  'src/game/ui.ts',
+  "      case 'leave': closeModal(); G.returnToLobby(); break; case 'gomenu': closeModal(); G.goMenu(); break; case 'save':",
+  "      case 'leave': closeModal(); G.returnToLobby(); break; case 'gomenu': { cur = ''; modal.classList.add('hidden'); modal.innerHTML = ''; G.uiOpen = false; G.paused = false; G.input.keys.clear(); G.input.attackHeld = false; G.input.blockHeld = false; G.goMenu(); break; } case 'save':"
+);
+
+replaceOnce(
+  'src/game/game.ts',
+  "G.goMenu = async () => { await G.ui.fade(1, 300); G.saveGame(); clearEnemies(); clearLoot(); G.mode = 'menu'; G.dungeon = null; setWorld(lobby); placeMenuHero(); G.ui.hideAll(); G.ui.showMenu(); document.body.classList.remove('ingame'); G.paused = false; spawnLobbyDummy(); await G.ui.fade(0, 400); };",
+  `G.goMenu = async () => {
+  if (G.returningToMenu) return;
+  G.returningToMenu = true;
+  try {
+    await G.ui.fade(1, 300);
+    try { G.saveGame(); } catch (saveError) { console.warn('PAI B: save skipped during menu transition', saveError); }
+    if (document.pointerLockElement) document.exitPointerLock();
+    clearEnemies();
+    clearLoot();
+    G.mode = 'menu';
+    G.dungeon = null;
+    G.run = null;
+    G.curRoom = null;
+    G.cine = null;
+    G.autoWish = null;
+    G.slowT = 0;
+    G.slowScale = 1;
+    G.hitstop = 0;
+    G.timeScale = 1;
+    G.shake = 0;
+    G.paused = false;
+    G.uiOpen = false;
+    G.input.keys.clear();
+    G.input.attackHeld = false;
+    G.input.blockHeld = false;
+    G.input.mx = 0;
+    G.input.my = 0;
+    G.pl.vel.set(0, 0, 0);
+    G.pl.vy = 0;
+    G.pl.lock = null;
+    G.pl.rig.root.visible = true;
+    G.pl.anim.state = '';
+    setWorld(lobby);
+    placeMenuHero();
+    G.cam.yaw = 0;
+    G.cam.pitch = 0.22;
+    G.cam.zoom = 1;
+    G.cam.sh = 0;
+    G.cam.dist = 4.7;
+    G.cam.clip = 8;
+    G.cam.initFocus = false;
+    G.ui.hideAll();
+    G.ui.hideMenu();
+    G.ui.showHUD(false);
+    G.ui.showMenu();
+    document.body.classList.remove('ingame');
+    spawnLobbyDummy();
+  } catch (error) {
+    console.error('PAI B: failed to return to main menu', error);
+    try {
+      clearEnemies();
+      clearLoot();
+      G.mode = 'menu';
+      G.dungeon = null;
+      G.run = null;
+      G.cine = null;
+      G.paused = false;
+      G.uiOpen = false;
+      setWorld(lobby);
+      placeMenuHero();
+      G.cam.initFocus = false;
+      G.ui.hideAll();
+      G.ui.hideMenu();
+      G.ui.showHUD(false);
+      G.ui.showMenu();
+      document.body.classList.remove('ingame');
+      spawnLobbyDummy();
+    } catch (fallbackError) {
+      console.error('PAI B: main-menu recovery failed', fallbackError);
+    }
+  } finally {
+    try { await G.ui.fade(0, 400); } catch (fadeError) { console.warn('PAI B: fade recovery skipped', fadeError); }
+    G.ui.clearFade?.();
+    G.fading = false;
+    G.returningToMenu = false;
+  }
+};`
+);
+
+console.log('PAI B menu transition recovery applied.');
+
