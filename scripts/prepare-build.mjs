@@ -70,7 +70,7 @@ replaceOnce(
   buildComposer(q >= 2 ? 4 : 0); bloom.enabled = q >= 1; bloom.strength = q >= 2 ? 0.55 : 0.4;
   setOutlines(q >= 1); G.fx.setQuality(q);
   for (const w of [lobby, G.dungeon]) { if (w?.sun) { const s = [512, 1024, 2048][q]; w.sun.shadow.mapSize.set(s, s); w.sun.shadow.map?.dispose(); (w.sun.shadow as any).map = null; } }
-  renderer.shadowMap.enabled = !mobileRenderFallback; resize();
+  renderer.shadowMap.enabled = true; resize();
 }`,
   `function applyQuality(q: number) {
   const level = mobileRenderFallback ? 0 : clamp(Math.round(q), 0, 2);
@@ -92,7 +92,7 @@ replaceOnce(
       (w.sun.shadow as any).map = null;
     }
   }
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !mobileRenderFallback;
   resize();
 }`,
 );
