@@ -28,13 +28,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Upload user-provided source archive for inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: pai-b-source-inspection
-          path: pai-b-source.zip
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Check and extract game archive
         run: |
