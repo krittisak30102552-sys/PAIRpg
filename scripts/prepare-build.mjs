@@ -213,3 +213,39 @@ replaceOnce(
     }
   }`,
 );
+
+
+// Mobile fallback: avoid half-float post-processing targets on mobile GPUs/WebViews.
+// The scene is rendered directly when post-processing is unreliable on touch devices.
+replaceOnce(
+  'src/game/game.ts',
+  'const clock = new THREE.Clock();',
+  `const clock = new THREE.Clock();
+const mobileRenderFallback = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);`,
+);
+replaceOnce(
+  'src/game/game.ts',
+  `function buildComposer(samples: number) {
+  composer?.dispose();
+  const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, colorSpace: THREE.LinearSRGBColorSpace });`,
+  `function buildComposer(samples: number) {
+  composer?.dispose();
+  if (mobileRenderFallback) {
+    composer = undefined as any;
+    bloom = { enabled: false, strength: 0, setSize: () => {} } as any;
+    grade = { uniforms: GRADE.uniforms } as any;
+    return;
+  }
+  const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, colorSpace: THREE.LinearSRGBColorSpace });`,
+);
+replaceOnce(
+  'src/game/game.ts',
+  'const dprLimit = [0.8, 1.1, 1.5][level];',
+  'const dprLimit = mobileRenderFallback ? 1 : [0.8, 1.1, 1.5][level];',
+);
+replaceOnce(
+  'src/game/game.ts',
+  '  composer.render();',
+  '  if (composer) composer.render(); else renderer.render(scene, camera);',
+);
