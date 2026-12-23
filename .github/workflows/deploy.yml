@@ -28,6 +28,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Upload user-provided source archive for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: pai-b-source-inspection
+          path: pai-b-source.zip
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Check and extract game archive
         run: |
           test -f develop-abyss-hunter-rpg.zip
@@ -36,13 +44,6 @@ jobs:
       - name: Apply PAI B branding and performance improvements
         run: node scripts/prepare-build.mjs
 
-      - name: Upload user-provided source archive for inspection
-        uses: actions/upload-artifact@v4
-        with:
-          name: pai-b-source-inspection
-          path: pai-b-source.zip
-          if-no-files-found: error
-          retention-days: 1
 
       - name: Configure Node
         uses: actions/setup-node@v4
