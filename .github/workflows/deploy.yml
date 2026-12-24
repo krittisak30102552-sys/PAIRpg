@@ -8,7 +8,6 @@ on:
       - 'pai-b-source.zip'
       - 'pai-b-source (1).zip'
       - 'patches/pai-b-source-v2.patch.gz.b64'
-      - 'pai-b-source (1).zip'
       - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -43,7 +42,23 @@ jobs:
           test -f "pai-b-source (1).zip"
           unzip -oq "pai-b-source (1).zip" -d .
           test -f patches/pai-b-source-v2.patch.gz.b64
-          base64 -d patches/pai-b-source-v2.patch.gz.b64 | gzip -dc > /tmp/pai-b-source-v2.patch
+          python - <<'PY'
+          import base64, gzip, pathlib
+          encoded = pathlib.Path("patches/pai-b-source-v2.patch.gz.b64").read_text().strip()
+          matches = []
+          for i in range(len(encoded)):
+              candidate = encoded[:i] + encoded[i + 1:]
+              try:
+                  patch_data = gzip.decompress(base64.b64decode(candidate, validate=True))
+                  if patch_data.startswith(b"diff -ruN ") and b"src/game/optimize.ts" in patch_data:
+                      matches.append((i, patch_data))
+              except Exception:
+                  pass
+          if len(matches) != 1:
+              raise SystemExit("Could not uniquely recover the source patch: found " + str(len(matches)) + " valid candidates")
+          pathlib.Path("/tmp/pai-b-source-v2.patch").write_bytes(matches[0][1])
+          print("Recovered source patch; discarded one accidental extra character at offset", matches[0][0])
+          PY
           patch --dry-run -p3 < /tmp/pai-b-source-v2.patch
           patch -p3 < /tmp/pai-b-source-v2.patch
           test -f src/game/optimize.ts
