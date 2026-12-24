@@ -65,6 +65,13 @@ jobs:
           test -f src/game/ui.ts
           test -f package-lock.json
 
+      - name: Inspect existing Inventory UI integration points
+        run: |
+          echo "=== Inventory UI anchors ==="
+          rg -n -C 12 "openInventory|invDirty|openForge|slotFor|equipItem|sellItem|renderInv|inventory" src/game/ui.ts | head -260 || true
+          echo "=== UI module imports and setup ==="
+          sed -n '1,100p' src/game/ui.ts
+
       - name: Apply PAI B branding and performance improvements
         run: node scripts/prepare-build.mjs
 
