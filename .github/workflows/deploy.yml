@@ -7,6 +7,7 @@ on:
       - 'develop-abyss-hunter-rpg.zip'
       - 'pai-b-source.zip'
       - 'pai-b-source (1).zip'
+      - 'patches/pai-b-source-v2.patch.gz.b64'
       - 'pai-b-source (1).zip'
       - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
@@ -35,12 +36,17 @@ jobs:
 
 
 
-      - name: Restore base game and overlay newest optimized source
+      - name: Restore base game and apply newest source overlay
         run: |
           git show bfa1cef226e54d53ee1707cba2134cc2a2ab94cc:develop-abyss-hunter-rpg.zip > /tmp/pai-b-base.zip
           unzip -oq /tmp/pai-b-base.zip -d .
           test -f "pai-b-source (1).zip"
           unzip -oq "pai-b-source (1).zip" -d .
+          test -f patches/pai-b-source-v2.patch.gz.b64
+          base64 -d patches/pai-b-source-v2.patch.gz.b64 | gzip -dc > /tmp/pai-b-source-v2.patch
+          patch --dry-run -p3 < /tmp/pai-b-source-v2.patch
+          patch -p3 < /tmp/pai-b-source-v2.patch
+          test -f src/game/optimize.ts
           test -f src/game/ui.ts
           test -f package-lock.json
 
