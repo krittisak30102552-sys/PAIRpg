@@ -68,7 +68,7 @@ jobs:
       - name: Inspect existing Inventory UI integration points
         run: |
           echo "=== Inventory UI anchors ==="
-          rg -n -C 12 "openInventory|invDirty|openForge|slotFor|equipItem|sellItem|renderInv|inventory" src/game/ui.ts | head -260 || true
+          grep -n -E -C 10 "openInventory|invDirty|openForge|slotFor|equipItem|sellItem|renderInv|inventory" src/game/ui.ts | head -320 || true
           echo "=== UI module imports and setup ==="
           sed -n '1,100p' src/game/ui.ts
 
