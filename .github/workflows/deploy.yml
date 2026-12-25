@@ -9,6 +9,7 @@ on:
       - 'pai-b-source (1).zip'
       - 'patches/pai-b-source-v2.patch.gz.b64'
       - 'patches/pai-b-source-v3-full.patch.gz.b64'
+      - 'patches/pai-b-v4-upgrade-weapons.patch.gz.b64'
       - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -86,6 +87,29 @@ jobs:
 
       - name: Apply PAI B branding and performance improvements
         run: node scripts/prepare-build.mjs
+
+      
+      - name: Apply PAI B stat upgrade and weapon systems patch
+        run: |
+          python - <<'PY'
+          import base64, gzip, hashlib, pathlib
+          encoded = pathlib.Path("patches/pai-b-v4-upgrade-weapons.patch.gz.b64").read_text().strip()
+          patch_data = gzip.decompress(base64.b64decode(encoded, validate=True))
+          expected = "afb375de73b855b50553509d6855070f35feb94ad91136f037681d880b277e3d"
+          actual = hashlib.sha256(patch_data).hexdigest()
+          if actual != expected:
+              raise SystemExit("V4 patch checksum mismatch: " + actual)
+          if not patch_data.startswith(b"diff --git "):
+              raise SystemExit("Unexpected V4 patch format")
+          pathlib.Path("/tmp/pai-b-v4-upgrade-weapons.patch").write_bytes(patch_data)
+          print("Verified original V4 patch:", len(patch_data), "bytes; SHA256:", actual)
+          PY
+          git apply --check /tmp/pai-b-v4-upgrade-weapons.patch
+          git apply /tmp/pai-b-v4-upgrade-weapons.patch
+          test -f src/game/statUpgrade.ts
+          test -f src/game/weaponSkills.ts
+          test -f src/game/weaponModels.ts
+          test -f src/game/weapons.ts
 
 
       - name: Configure Node
