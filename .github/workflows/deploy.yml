@@ -112,6 +112,16 @@ jobs:
           test -f src/game/weapons.ts
 
 
+      - name: Export targeted assembled PAI B source temporarily
+        run: tar -czf /tmp/pai-b-source-debug.tar.gz src/game/game.ts src/game/ui.ts src/game/core.ts src/game/state.ts src/game/player.ts src/game/enemy.ts
+
+      - name: Upload targeted source temporarily
+        uses: actions/upload-artifact@v4
+        with:
+          name: pai-b-targeted-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/pai-b-source-debug.tar.gz
+          retention-days: 1
+
       - name: Configure Node
         uses: actions/setup-node@v4
         with:
