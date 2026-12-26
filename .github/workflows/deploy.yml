@@ -2,34 +2,25 @@ name: Build and deploy PAI B
 
 on:
   pull_request:
+    paths:
+      - 'fix-bugs-and-upgrade-pairpg.zip'
+      - '.github/workflows/deploy.yml'
   push:
     branches: [main]
     paths:
-      - 'develop-abyss-hunter-rpg.zip'
-      - 'pai-b-source.zip'
-      - 'pai-b-source (1).zip'
-      - 'patches/pai-b-source-v2.patch.gz.b64'
-      - 'patches/pai-b-source-v3-full.patch.gz.b64'
-      - 'patches/pai-b-v4-upgrade-weapons.patch.gz.b64'
       - 'fix-bugs-and-upgrade-pairpg.zip'
-      - 'scripts/prepare-build.mjs'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: github-pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -37,86 +28,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Restore base game and apply newest source overlay
+      - name: Restore complete PAI B v5 project from root ZIP
         run: |
-          git show bfa1cef226e54d53ee1707cba2134cc2a2ab94cc:develop-abyss-hunter-rpg.zip > /tmp/pai-b-base.zip
-          unzip -oq /tmp/pai-b-base.zip -d .
-          test -f "pai-b-source (1).zip"
-          unzip -oq "pai-b-source (1).zip" -d .
-          test -f patches/pai-b-source-v2.patch.gz.b64
+          test -s fix-bugs-and-upgrade-pairpg.zip
+          mkdir -p /tmp/pai-b-v5
+          unzip -q fix-bugs-and-upgrade-pairpg.zip -d /tmp/pai-b-v5
+          test -f /tmp/pai-b-v5/package.json
+          test -f /tmp/pai-b-v5/package-lock.json
+          test -f /tmp/pai-b-v5/src/game/hero.ts
+          test -f /tmp/pai-b-v5/src/game/kits.ts
+          test -f /tmp/pai-b-v5/src/game/skillkit.ts
+          test -f /tmp/pai-b-v5/src/game/weaponSkills.ts
           python - <<'PY'
-          import base64, gzip, pathlib
-          encoded = pathlib.Path("patches/pai-b-source-v2.patch.gz.b64").read_text().strip()
-          matches = []
-          for i in range(len(encoded)):
-              candidate = encoded[:i] + encoded[i + 1:]
-              try:
-                  patch_data = gzip.decompress(base64.b64decode(candidate, validate=True))
-                  if patch_data.startswith(b"diff -ruN ") and b"src/game/optimize.ts" in patch_data:
-                      matches.append((i, patch_data))
-              except Exception:
-                  pass
-          if len(matches) != 1:
-              raise SystemExit("Could not uniquely recover the source patch: found " + str(len(matches)) + " valid candidates")
-          pathlib.Path("/tmp/pai-b-source-v2.patch").write_bytes(matches[0][1])
-          print("Recovered source patch; discarded one accidental extra character at offset", matches[0][0])
-          PY
-          patch --dry-run -p3 < /tmp/pai-b-source-v2.patch
-          patch -p3 < /tmp/pai-b-source-v2.patch
-          test -f src/game/optimize.ts
-          test -f src/game/ui.ts
-          test -f package-lock.json
-
-      - name: Apply Inventory and Equipment management patch
-        run: |
-          test -f patches/pai-b-source-v3-full.patch.gz.b64
-          python - <<'PY'
-          import base64, gzip, pathlib
-          encoded = pathlib.Path("patches/pai-b-source-v3-full.patch.gz.b64").read_text().strip()
-          patch_data = gzip.decompress(base64.b64decode(encoded, validate=True))
-          if not patch_data.startswith(b"diff -ruN -U1 "):
-              raise SystemExit("Unexpected inventory patch header")
-          pathlib.Path("/tmp/pai-b-source-v3-full.patch").write_bytes(patch_data)
-          print("Decoded inventory patch:", len(patch_data), "bytes")
-          PY
-          patch --dry-run -p4 < /tmp/pai-b-source-v3-full.patch
-          patch -p4 < /tmp/pai-b-source-v3-full.patch
-          test -f src/game/invtools.ts
-          grep -q 'data-a="autoequip"' src/game/ui.ts
-          grep -q 'data-a="bulkopen"' src/game/ui.ts
-
-      - name: Apply PAI B branding and performance improvements
-        run: node scripts/prepare-build.mjs
-
-      - name: Apply PAI B stat upgrade and weapon systems patch
-        run: |
-          python - <<'PY'
-          import base64, gzip, hashlib, pathlib
-          encoded = pathlib.Path("patches/pai-b-v4-upgrade-weapons.patch.gz.b64").read_text().strip()
-          patch_data = gzip.decompress(base64.b64decode(encoded, validate=True))
-          expected = "afb375de73b855b50553509d6855070f35feb94ad91136f037681d880b277e3d"
-          actual = hashlib.sha256(patch_data).hexdigest()
-          if actual != expected:
-              raise SystemExit("V4 patch checksum mismatch: " + actual)
-          if not patch_data.startswith(b"diff --git "):
-              raise SystemExit("Unexpected V4 patch format")
-          pathlib.Path("/tmp/pai-b-v4-upgrade-weapons.patch").write_bytes(patch_data)
-          print("Verified original V4 patch:", len(patch_data), "bytes; SHA256:", actual)
-          PY
-          git apply --check /tmp/pai-b-v4-upgrade-weapons.patch
-          git apply /tmp/pai-b-v4-upgrade-weapons.patch
-          test -f src/game/statUpgrade.ts
-          test -f src/game/weaponSkills.ts
-          test -f src/game/weaponModels.ts
-          test -f src/game/weapons.ts
-
-      - name: Apply PAI B v5 upgrade from uploaded ZIP
-        run: |
-          unzip -p fix-bugs-and-upgrade-pairpg.zip handoff/pai-b-v5.patch.gz.b64 > /tmp/pai-b-v5.patch.gz.b64
-          test -s /tmp/pai-b-v5.patch.gz.b64
-          python - <<'PY'
-          import base64, gzip, hashlib, pathlib
-          encoded = pathlib.Path("/tmp/pai-b-v5.patch.gz.b64").read_text().strip()
+          import base64, gzip, hashlib
+          from pathlib import Path
+          encoded = Path("/tmp/pai-b-v5/handoff/pai-b-v5.patch.gz.b64").read_text().strip()
           patch_data = gzip.decompress(base64.b64decode(encoded, validate=True))
           expected = "b7566e727d9a4b0f5bb131cae9e2a14722a2605b087462787e3780a379b60ac0"
           actual = hashlib.sha256(patch_data).hexdigest()
@@ -124,41 +50,28 @@ jobs:
               raise SystemExit("V5 patch checksum mismatch: " + actual)
           if not patch_data.startswith(b"diff --git "):
               raise SystemExit("Unexpected V5 patch format")
-          pathlib.Path("/tmp/pai-b-v5.patch").write_bytes(patch_data)
-          print("Verified V5 patch:", len(patch_data), "bytes; SHA256:", actual)
+          print("Verified embedded V5 patch SHA-256:", actual)
           PY
-          git apply --check /tmp/pai-b-v5.patch
-          git apply /tmp/pai-b-v5.patch
-          test -f src/game/hero.ts
-          test -f src/game/kits.ts
-          test -f src/game/skillkit.ts
-          test -f src/game/weaponSkills.ts
+          cp /tmp/pai-b-v5/package.json .
+          cp /tmp/pai-b-v5/package-lock.json .
+          cp /tmp/pai-b-v5/tsconfig.json .
+          cp /tmp/pai-b-v5/vite.config.ts .
+          cp /tmp/pai-b-v5/index.html .
+          rm -rf src
+          cp -a /tmp/pai-b-v5/src ./src
 
       - name: Configure Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      - name: Configure Vite for GitHub Pages
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          config = Path("vite.config.ts")
-          source = config.read_text()
-          marker = "export default defineConfig({"
-          if 'base: "./"' not in source:
-              if marker not in source:
-                  raise SystemExit("Could not find Vite config insertion point")
-              source = source.replace(marker, marker + '\n  base: "./",', 1)
-              config.write_text(source)
-          PY
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build game
-        run: npm run build
+      - name: Build game for GitHub Pages
+        run: npm run build -- --base=./
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -167,10 +80,21 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          name: github-pages
 
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact_name: github-pages
