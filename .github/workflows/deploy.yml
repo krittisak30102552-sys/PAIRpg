@@ -1,6 +1,7 @@
 name: Build and deploy PAI B
 
 on:
+  pull_request:
   push:
     branches: [main]
     paths:
