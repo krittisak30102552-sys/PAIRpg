@@ -1,15 +1,9 @@
 name: Build and deploy PAI B
 
 on:
-  pull_request:
-    paths:
-      - 'fix-bugs-and-upgrade-pairpg.zip'
-      - '.github/workflows/deploy.yml'
   push:
     branches: [main]
-    paths:
-      - 'fix-bugs-and-upgrade-pairpg.zip'
-      - '.github/workflows/deploy.yml'
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -23,63 +17,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Restore complete PAI B v5 project from root ZIP
-        run: |
-          test -s fix-bugs-and-upgrade-pairpg.zip
-          mkdir -p /tmp/pai-b-v5
-          unzip -q fix-bugs-and-upgrade-pairpg.zip -d /tmp/pai-b-v5
-          test -f /tmp/pai-b-v5/package.json
-          test -f /tmp/pai-b-v5/package-lock.json
-          test -f /tmp/pai-b-v5/src/game/hero.ts
-          test -f /tmp/pai-b-v5/src/game/kits.ts
-          test -f /tmp/pai-b-v5/src/game/skillkit.ts
-          test -f /tmp/pai-b-v5/src/game/weaponSkills.ts
-          python - <<'PY'
-          import base64, gzip, hashlib
-          from pathlib import Path
-          encoded = Path("/tmp/pai-b-v5/handoff/pai-b-v5.patch.gz.b64").read_text().strip()
-          patch_data = gzip.decompress(base64.b64decode(encoded, validate=True))
-          expected = "b7566e727d9a4b0f5bb131cae9e2a14722a2605b087462787e3780a379b60ac0"
-          actual = hashlib.sha256(patch_data).hexdigest()
-          if actual != expected:
-              raise SystemExit("V5 patch checksum mismatch: " + actual)
-          if not patch_data.startswith(b"diff --git "):
-              raise SystemExit("Unexpected V5 patch format")
-          print("Verified embedded V5 patch SHA-256:", actual)
-          PY
-          cp /tmp/pai-b-v5/package.json .
-          cp /tmp/pai-b-v5/package-lock.json .
-          cp /tmp/pai-b-v5/tsconfig.json .
-          cp /tmp/pai-b-v5/vite.config.ts .
-          cp /tmp/pai-b-v5/index.html .
-          rm -rf src
-          cp -a /tmp/pai-b-v5/src ./src
-
-      - name: Configure Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build game for GitHub Pages
-        run: npm run build -- --base=./
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - run: npm ci
+      - name: Build static game
+        run: npm run build
+        env:
+          NEXT_PUBLIC_BASE_PATH: /PAIRpg
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: out
           name: github-pages
 
   deploy:
@@ -93,8 +45,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages
