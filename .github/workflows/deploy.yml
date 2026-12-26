@@ -82,8 +82,8 @@ jobs:
           patch --dry-run -p4 < /tmp/pai-b-source-v3-full.patch
           patch -p4 < /tmp/pai-b-source-v3-full.patch
           test -f src/game/invtools.ts
-          grep -q "data-a=\\"autoequip\\"" src/game/ui.ts
-          grep -q "data-a=\\"bulkopen\\"" src/game/ui.ts
+          grep -q 'data-a="autoequip"' src/game/ui.ts
+          grep -q 'data-a="bulkopen"' src/game/ui.ts
 
       - name: Apply PAI B branding and performance improvements
         run: node scripts/prepare-build.mjs
@@ -142,7 +142,17 @@ jobs:
 
       - name: Configure Vite for GitHub Pages
         run: |
-          sed -i '/export default defineConfig({/a\\  base: "./",' vite.config.ts
+          python - <<'PY'
+          from pathlib import Path
+          config = Path("vite.config.ts")
+          source = config.read_text()
+          marker = "export default defineConfig({"
+          if 'base: "./"' not in source:
+              if marker not in source:
+                  raise SystemExit("Could not find Vite config insertion point")
+              source = source.replace(marker, marker + '\n  base: "./",', 1)
+              config.write_text(source)
+          PY
 
       - name: Install dependencies
         run: npm ci
