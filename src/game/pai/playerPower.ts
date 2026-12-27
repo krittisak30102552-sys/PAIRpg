@@ -6,6 +6,8 @@ import type { Enemy } from '../enemy';
 import { targets } from '../weaponSkills';
 import { sentryMove, initClips, PLAYER_CD, MOVE_NAMES, Caster, Move } from './moves';
 import { clearVfx } from './vfx';
+import { wearForm, endForm, formRig } from './solar/form';
+import { playCinema, abortCinema, resetView } from './solar/cinema';
 
 export const sentryOn = () => G.save.power === 'sentry' && !!G.save.powers?.sentry;
 export const powerCd = (i: number) => (PLAYER_CD[i] * (1 - (G.D?.cdr || 0))) / (i === 5 ? G.D?.ultGain || 1 : 1);
@@ -30,10 +32,17 @@ export function castSentry(slot: number) {
   initClips();
   const pl = G.pl, key = 'sn_' + slot;
   if (pl.cds[key] > 0) return;
+  // X / G: เล่นคัตซีนก่อน (โลกหยุด) แล้วจึงปล่อยท่าเดิม
+  if (slot === 4 || slot === 5) playCinema(slot === 4 ? 'awaken' : 'void', { pos: pl.pos.clone(), yaw: pl.yaw, scale: 1, actor: pl.rig.root, onEnd: () => release(slot) });
+  else release(slot);
+}
+
+function release(slot: number) {
+  const pl = G.pl, key = 'sn_' + slot;
   const aim = acquire(); const t = aim.point(); const yaw = yawOf(t.x - pl.pos.x, t.z - pl.pos.z);
   let lift = 0;
   const caster: Caster = {
-    boss: false, dark: false, get rig() { return pl.rig; }, pos: pl.pos, height: 1.86,
+    boss: false, dark: slot === 5, get rig() { return formRig() ?? pl.rig; }, pos: pl.pos, height: 1.86,
     get lift() { return lift; }, set lift(v: number) { lift = v; pl.hopY = v; },
     yaw: () => pl.yaw, setYaw: (y) => (pl.yaw = y), aim: aim.point,
     move: (dx, dz) => G.world.move(pl.pos, dx, dz, 0.4, 1.8, 0.5),
@@ -48,6 +57,7 @@ export function castSentry(slot: number) {
     },
     guard: (sec) => { pl.drT = sec; pl.dr = 0.6; },
   };
+  wearForm(slot === 5, slot === 5 ? 8 : slot === 3 ? 5 : slot === 4 ? 3 : slot === 0 ? 3.6 : 2.4);
   const move = sentryMove(slot, caster) as Move & { sample?: (u: number) => number };
   const cast = { clip: move.clip, dur: move.dur, armor: true, sample: (u: number) => (move.sample ? move.sample(u) : u), update: (dt: number, u: number) => { pl.invuln = Math.max(pl.invuln, slot === 1 || slot === 2 ? 0.1 : 0); move.update(u, dt); if (u >= move.dur) active = null; } };
   active?.move.cancel();
@@ -63,4 +73,4 @@ export function updatePlayerPower(dt: number) {
   if (pl.drT > 0) { pl.drT -= dt; if (pl.drT <= 0) pl.dr = 0; }
   if (active && (pl.state !== 'skill' || pl.wcast !== active.cast)) { active.move.cancel(); active = null; }
 }
-export function resetPlayerPower() { active?.move.cancel(); active = null; if (G.pl) { G.pl.dr = 0; G.pl.drT = 0; } clearVfx(); }
+export function resetPlayerPower() { abortCinema(); resetView(); endForm(false); active?.move.cancel(); active = null; if (G.pl) { G.pl.dr = 0; G.pl.drT = 0; } clearVfx(); }

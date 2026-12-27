@@ -5,6 +5,9 @@ import { CLIPS, mkClip } from '../rig';
 import type { Rig, Spec } from '../rig';
 import { sfx } from '../audio';
 import { task, pal, glowMat, flatMat, spray, smoke, circleMark, lineMark, aimMark, flashMark, shockwave, scorch, screenFlash, up } from './vfx';
+import { solarBeam, solarAura, pillar, redSigil, wash, domGuard, SUN_WASH, gather, sprite, ribbon, speedLines } from './solar/fx';
+import { formLift, setFormLift } from './solar/form';
+import { topView } from './solar/cinema';
 
 export interface Caster {
   boss: boolean; dark: boolean; rig: Rig; pos: THREE.Vector3; height: number; lift: number;
@@ -35,7 +38,7 @@ export function initClips() {
   clip('sn_kneel', [[0, REST], [0.9, { y: -0.44, spine: [14, 0, 0], chest: [10, 0, 0], head: [30, 0, 0], thighL: [-90, 0, 6], shinL: [92, 0, 0], thighR: [4, 0, -5], shinR: [104, 0, 0], footR: [40, 0, 0], armL: [-44, 0, 8], foreL: [-46, 0, 0], armR: [4, 0, -12], foreR: [-16, 0, 0] }, 'out'], [3, { y: -0.45, spine: [17, 0, 0], chest: [11, 0, 0], head: [34, 0, 0], thighL: [-90, 0, 6], shinL: [92, 0, 0], thighR: [4, 0, -5], shinR: [104, 0, 0], footR: [40, 0, 0], armL: [-44, 0, 8], foreL: [-46, 0, 0], armR: [4, 0, -12], foreR: [-16, 0, 0] }]]);
 }
 
-export const MOVE_NAMES = ['แสงสุริยะ', 'หมัดเทพตกสวรรค์', 'ความเร็วเหนือเสียง', 'พายุโฟตอน', 'ออร่าอมตะ', 'พลังล้านดวงอาทิตย์'];
+export const MOVE_NAMES = ['SOLAR BEAM', 'SOLAR DESCENT', 'SOLAR AFTERIMAGE', 'ONE MILLION SUNS', 'SOLAR AWAKENING', 'VOID TRANSFORMATION'];
 export const MOVE_ICONS = ['☀️', '☄️', '💨', '✨', '🛡️', '🌟'];
 export const PLAYER_CD = [8, 10, 5, 12, 15, 60];
 export const BOSS_CD = [9, 12, 7, 14, 18, Infinity]; // G ของบอสใช้เฉพาะตอนเปลี่ยนเฟส (50% / 20%)
@@ -64,27 +67,34 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
   initClips();
   const owner = c.boss ? 'boss' as const : 'player' as const; const col = pal(c.dark); const big = c.boss ? 1 : 0;
   const ends: (() => void)[] = []; const once = new Set<string>(); const at = (k: string, cond: boolean) => cond && !once.has(k) && !!once.add(k);
-  const done = () => { ends.forEach((f) => f()); ends.length = 0; c.lift = 0; eyes(c, 0); };
+  const done = () => { ends.forEach((f) => f()); ends.length = 0; c.lift = 0; if (!c.boss) setFormLift(0); eyes(c, 0); };
+  /** ความสูงลอยเชิงภาพของร่างผู้เล่น */
+  const vl = () => (c.boss ? 0 : formLift());
   const face = (rate: number, dt: number) => { const t = c.aim(); const d = angDiff(c.yaw(), yawOf(t.x - c.pos.x, t.z - c.pos.z)); if (flat(t, c.pos) > 0.3) c.setYaw(c.yaw() + clamp(d, -rate * dt, rate * dt)); };
   const make = (clipName: string, dur: number, update: (u: number, dt: number) => void, sample?: (u: number) => number): Move & { sample?: (u: number) => number } => ({ clip: clipName, dur, update: (u, dt) => { update(u, dt); if (u >= dur) done(); }, cancel: done, sample });
 
   if (id === 0) { // ===== Q แสงสุริยะ =====
     const len = c.boss ? 44 : 17, wid = c.boss ? 2.6 : 1.1; let tick = 0, mk: THREE.Object3D | null = null;
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(wid * 0.14, wid * 0.14, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), glowMat(col.core, 0.85, 1.5));
-    const outer = new THREE.Mesh(new THREE.CylinderGeometry(wid * 0.34, wid * 0.42, 1, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), glowMat(col.mid, 0.38, 1.25));
-    core.visible = outer.visible = false;
+    const beam = solarBeam(wid, c.boss, c.dark);
+    let light: HTMLDivElement | null = null;
     return make('sn_q', 3.2, (u, dt) => {
       c.lift = (c.boss ? 1.0 : 0.45) * Math.min(1, u / 0.5) * clamp((3.2 - u) / 0.35, 0, 1);
-      if (at('start', true)) { ends.push(handGlow(owner, c, 0.11 * c.height / 1.86)); sfx('portal'); if (c.boss) { mk = lineMark(len, wid); ends.push(task(owner, () => false, mk)); } ends.push(task(owner, () => false, core, outer)); }
+      if (at('start', true)) { ends.push(handGlow(owner, c, 0.11 * c.height / 1.86)); sfx('portal'); if (c.boss) { mk = lineMark(len, wid); ends.push(task(owner, () => false, mk)); }
+        light = wash(c.dark ? 'radial-gradient(circle, rgba(150,80,255,.35), rgba(50,0,110,.45))' : SUN_WASH);
+        ends.push(task(owner, () => false, beam.group, domGuard(light)));
+        ends.push(solarAura(owner, () => up(c.pos, c.height * 0.55 + c.lift + vl()), c.height * 0.5, 3.2, c.dark));
+      }
+      if (!c.boss) setFormLift(u < 2.8 ? 0.9 : 0); // ท่าบินระหว่างยิง
       eyes(c, Math.min(1, u * 2));
       face(u < 0.65 ? 7 : u < 0.8 ? 0 : (c.boss ? 0.55 : 1.6), dt);
       const yaw = c.yaw(); if (mk) aimMark(mk, c.pos, yaw);
-      if (u < 0.8) spray(up(c.pos, c.height * 0.7 + c.lift), col.p, 2, 1.5, 0.12, 0.3);
-      const on = u >= 0.8 && u < 2.8; core.visible = outer.visible = on;
-      if (!on) return;
-      const from = up(c.pos, c.height * 0.72 + c.lift); from.x += Math.sin(yaw) * 0.7; from.z += Math.cos(yaw) * 0.7;
+      if (u < 0.8) { gather(up(c.pos, c.height * 0.72 + c.lift + vl()), c.height * 1.1, 6); gather(up(c.pos, c.height * 0.55 + c.lift + vl()), c.height * 0.6, 2, 0.2); }
+      const on = u >= 0.8 && u < 2.8;
+      if (light) light.style.opacity = String(on ? (c.boss ? 0.34 : 0.42) + Math.sin(u * 40) * 0.05 : u < 0.8 ? u * 0.2 : 0);
+      const from = up(c.pos, c.height * 0.72 + c.lift + vl()); from.x += Math.sin(yaw) * 0.7; from.z += Math.cos(yaw) * 0.7;
       const reach = len * Math.min(1, (u - 0.8) / 0.18); const end = new V3(c.pos.x + Math.sin(yaw) * reach, c.boss ? 0.9 : 1.1, c.pos.z + Math.cos(yaw) * reach);
-      for (const m of [core, outer]) { m.position.copy(from); m.lookAt(end); const s = 1 + Math.sin(u * 50) * 0.08; m.scale.set(s, s, from.distanceTo(end)); }
+      beam.set(on, from, end, dt);
+      if (!on) return;
       spray(end, col.p, 5, 6, 0.14, 0.5); spray(from, col.p2, 1, 2, 0.2, 0.2); shake(c.boss ? 0.22 : 0.12);
       tick -= dt; if (tick <= 0) {
         tick = c.boss ? 0.5 : 0.25; sfx('boom');
@@ -102,6 +112,8 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
       if (at('lock', u >= 0.3)) {
         const t = c.aim(); const d = flat(t, c.pos), max = c.boss ? 55 : 15; const k = d > max ? max / d : 1;
         target = new V3(c.pos.x + (t.x - c.pos.x) * k, 0, c.pos.z + (t.z - c.pos.z) * k); from.copy(c.pos);
+        ends.push(redSigil(owner, target, R, land - u + 0.35));
+        if (!c.boss) topView(c.pos, target.clone(), dur - u - 0.1);
         if (c.boss) flashMark(circleMark(target, R), land - u);
         sfx('jump'); spray(up(c.pos, 0.3), col.p, 24, 4, 0.2);
       }
@@ -109,13 +121,18 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
       const k = clamp((u - 0.35) / (land - 0.35), 0, 1); const e = k * k * (3 - 2 * k); const dk = e - prev; prev = e;
       if (dk > 0) c.move((target.x - from.x) * dk, (target.z - from.z) * dk);
       c.lift = u < 0.45 ? H * (1 - (1 - u / 0.45) ** 3) : u < hang ? H + Math.sin(u * 9) * 0.15 : u < land ? H * (1 - ((u - hang) / 0.22) ** 2) : 0;
+      if (at('charge', true)) ends.push(solarAura(owner, () => up(c.pos, c.height * 0.55 + c.lift), c.height * 0.8, land, c.dark));
+      if (u < hang) gather(up(c.pos, c.height * 0.55 + c.lift), c.height * 1.4, 5);
       if (u < land) spray(up(c.pos, c.lift + 1), col.p, 2, 0.6, 0.22, 0.35);
+      if (u >= hang && u < land) { spray(up(c.pos, c.lift + 1.4), col.p2, 10, 1, 0.45, 0.45); ghost(owner, c.rig, col.mid, 0.25); }
       if (at('impact', u >= land)) {
         const p = c.pos.clone(); shockwave(owner, p, R * 1.15, c.dark); shockwave(owner, p, R * 0.7, c.dark, 0.35); scorch(owner, p, R * 0.55, c.dark, 5);
         const crater = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.25 + big * 0.25, 6, 28), glowMat(col.mid, 0.9)); crater.rotation.x = Math.PI / 2; crater.position.set(p.x, 0.1, p.z);
         task(owner, (_d, t) => { (crater.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.max(0, 1 - t / 2.5); return t > 2.5; }, crater);
         G.fx.dust(p, c.boss ? 46 : 26, R * 0.7); spray(up(p, 0.3), col.p, 60, 10, 0.24, 0.8); sfx('boom'); shake(c.boss ? 1.0 : 0.7);
         c.hit(inCircle(p, R), c.boss ? 2.0 : 2.8, 7, p);
+        screenFlash(c.dark ? '#5a1a9a' : '#fff0b0', c.boss ? 0.55 : 0.7, 0.55); pillar(owner, p, 18, R * 0.5, 0.9, c.dark);
+        shockwave(owner, p, R * 1.7, c.dark, 0.9); solarAura(owner, () => up(p, 0.6), R * 0.55, 0.9, c.dark);
       }
     }, sample), {});
   }
@@ -126,19 +143,22 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
     return make('sn_c', dur, (u, dt) => {
       if (at('start', true)) { dist = clamp(flat(c.aim(), c.pos) + (c.boss ? 7 : 3), c.boss ? 18 : 10, c.boss ? 46 : 14); if (c.boss) { mk = lineMark(dist, wid); ends.push(task(owner, () => false, mk)); } sfx('jump'); }
       if (u < wind - (c.boss ? 0.3 : 0.12)) { face(10, dt); if (mk) aimMark(mk, c.pos, c.yaw()); }
+      if (u > wind + time && at('finale', true)) finale(owner, c, ends);
       c.lift = (c.boss ? 0.8 : 0.35) * clamp((u - wind * 0.6) / (wind * 0.4), 0, 1) * clamp((dur - u) / 0.3, 0, 1);
       if (u < wind || u > wind + time) return;
       if (mk) mk.visible = false;
       const yaw = c.yaw(), step = (dist / time) * dt; const n = Math.ceil(step / 0.6);
+      const prev = up(c.pos, c.lift);
       for (let i = 0; i < n; i++) { c.move((Math.sin(yaw) * step) / n, (Math.cos(yaw) * step) / n); c.hit(inCircle(c.pos, wid / 2), c.boss ? 1.6 : 2.0, 8, c.pos, hitSet).forEach((e) => hitSet.add(e)); }
       spray(up(c.pos, c.height * 0.5 + c.lift), col.p, 6, 1.2, 0.3, 0.35);
+      ribbon(owner, prev, up(c.pos, c.lift), c.height); ghost(owner, c.rig, col.mid, 0.55);
+      if (!c.boss && at('lines', true)) speedLines(owner, time + 0.25);
       ring -= dt; if (ring <= 0) {
         ring = 0.07; sfx('swing');
         const boom = new THREE.Mesh(new THREE.TorusGeometry(1, 0.07, 6, 32), glowMat(col.core, 0.8, 1.6)); boom.position.copy(up(c.pos, c.height * 0.55 + c.lift)); boom.rotation.y = yaw;
         task(owner, (_d, t) => { boom.scale.setScalar(c.height * (0.4 + t * 2.4)); (boom.material as THREE.MeshBasicMaterial).opacity = 0.8 * (1 - t / 0.35); return t >= 0.35; }, boom);
         const streak = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1), glowMat(col.mid, 0.9)); streak.position.copy(up(c.pos, c.height * rnd(0.2, 0.9) + c.lift)); streak.position.x += rnd(-0.6, 0.6); streak.position.z += rnd(-0.6, 0.6); streak.rotation.y = yaw; streak.scale.z = c.boss ? 6 : 3.5;
         task(owner, (_d, t) => { (streak.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t / 0.3); return t >= 0.3; }, streak);
-        ghost(owner, c.rig, col.mid);
       }
     }, sample);
   }
@@ -146,7 +166,15 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
     return make('sn_v', c.boss ? 2.0 : 1.3, (u, dt) => {
       face(4, dt);
       c.lift = (c.boss ? 0.6 : 0.3) * clamp(u / 0.4, 0, 1) * clamp(((c.boss ? 2 : 1.3) - u) / 0.3, 0, 1);
-      if (at('start', true)) ends.push(handGlow(owner, c, 0.13 * c.height / 1.86));
+      if (at('start', true)) {
+        ends.push(handGlow(owner, c, 0.13 * c.height / 1.86));
+        // ออร่าล้านดวงอาทิตย์: ของผู้เล่นคงอยู่ต่อหลังจบท่า (ภาพล้วน)
+        const stop = solarAura(owner, () => up(c.pos, c.height * 0.55 + c.lift + vl()), c.height * 1.15, c.boss ? 2.2 : 5, c.dark);
+        if (c.boss) ends.push(stop);
+        screenFlash(c.dark ? '#3a0a6a' : '#ffe08a', 0.3, 0.5); shockwave(owner, c.pos.clone(), c.height * 2, c.dark, 0.7);
+      }
+      if (!c.boss) setFormLift(u < 1 ? 0.5 : 0);
+      if (u < 0.55) gather(up(c.pos, c.height * 0.6 + c.lift), c.height * 1.6, 5);
       if (at('fire', u >= 0.55)) photonRain(owner, c);
     });
   }
@@ -160,6 +188,9 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
         const shell = new THREE.Mesh(new THREE.SphereGeometry(c.height * 0.62, 24, 16), glowMat(col.mid, 0.3, 1.8));
         const mk = c.boss ? circleMark(c.pos, R) : null;
         const objs: THREE.Object3D[] = mk ? [shell, mk] : [shell];
+        const sun = solarAura(owner, () => up(c.pos, c.height * 0.55 + c.lift), c.height, burst - 0.4, c.dark);
+        if (c.boss) ends.push(sun);
+        pillar(owner, c.pos, 16, c.height * 0.7, 0.8, c.dark); screenFlash(c.dark ? '#3a0a6a' : '#ffe9a0', c.boss ? 0.35 : 0.5, 0.6);
         // ออร่าผู้เล่นเดินตามตัว; ของบอสถูกยกเลิกพร้อมท่า (ยกเลิกเฟส/ตาย)
         const stop = task(owner, (_d, t) => {
           shell.position.copy(up(c.pos, c.height * 0.5 + c.lift)); shell.scale.set(0.85, 1.05 + Math.sin(t * 14) * 0.04, 0.85);
@@ -201,6 +232,21 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
   });
 }
 
+/** จบ SOLAR AFTERIMAGE: พลังพุ่งขึ้นฟ้าแล้วตกกลับสู่พื้น (ภาพล้วน) */
+function finale(owner: 'boss' | 'player', c: Caster, ends: (() => void)[]) {
+  const p = c.pos.clone(), col = pal(c.dark), R = c.height * 1.5;
+  pillar(owner, p, 14, c.height * 0.35, 0.35, c.dark);
+  const orb = sprite(c.dark ? 0x9a50ff : 0xffd050, 1.8); orb.scale.setScalar(c.height);
+  ends.length = 0;
+  task(owner, (_d, t) => {
+    const k = t / 0.45; orb.position.copy(up(p, 0.3 + Math.sin(Math.min(1, k) * Math.PI) * 9));
+    spray(orb.position, col.p, 4, 0.8, 0.3, 0.35);
+    if (k < 1) return false;
+    pillar(owner, p, 16, R * 0.6, 0.7, c.dark); shockwave(owner, p, R * 2, c.dark, 0.6); solarAura(owner, () => up(p, 0.8), c.height, 0.7, c.dark);
+    spray(up(p, 0.4), col.p, 50, 10, 0.25, 0.8); screenFlash(c.dark ? '#4a108a' : '#fff0b8', c.boss ? 0.4 : 0.6, 0.5); sfx('boom'); shake(0.7);
+    return true;
+  }, orb);
+}
 /** จุดปลอดภัย: ห่างผู้เล่นไม่เกิน dist (เดินถึงทันแน่นอน) และอยู่ในลาน */
 export function pickSafe(from: THREE.Vector3, dist: number) {
   const lim = (G.world.circle ?? 40) - 7;

@@ -10,6 +10,7 @@ import { sentryMove, initClips, MOVE_NAMES, BOSS_CD, Caster, Move } from './move
 import { voidMove, VOID_MOVES, VOID_CD, VOID_NAME, VoidId } from './voidMoves';
 import { clearVfx, smoke, screenFlash, up } from './vfx';
 import { strand } from './geo';
+import { playCinema } from './solar/cinema';
 void targets;
 
 interface AI {
@@ -129,7 +130,10 @@ export function updateBoss(e: Enemy, dt: number) {
         clip: g.clip, dur: g.dur + 0.6,
         update: (u, d) => {
           if (u <= g.dur + 0.1) g.update(u, d);
-          if (!swapped && u >= 4.05) { swapped = true; if (!second) { smoke(up(e.pos, 2), 60, 2.2, 1.6); swapForm(e, true); e.def.name = 'The Void'; G.ui.toast('เซนทรีถูกความมืดครอบงำ — The Void!', 'warn'); } }
+          if (!swapped && u >= 4.05) { swapped = true; if (!second) {
+            const become = () => { smoke(up(e.pos, 2), 60, 2.2, 1.6); swapForm(e, true); e.def.name = 'The Void'; G.ui.toast('เซนทรีถูกความมืดครอบงำ — The Void!', 'warn'); };
+            playCinema('void', { pos: e.pos.clone().setY(0), yaw: e.yaw, scale: FORM, actor: e.rig.root, onEnd: become });
+          } }
           if (u >= g.dur + 0.6) { ai.invuln = false; ai.stage = second ? 2 : 1; ai.floor = second ? 0 : 0.2; e.phase = ai.stage + 1; ai.lastKind = 'dark'; }
         },
         cancel: () => g.cancel(),

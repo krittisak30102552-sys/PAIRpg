@@ -3,6 +3,7 @@ import { sentryOn, powerCd } from './pai/playerPower';
 import { MOVE_NAMES, MOVE_ICONS } from './pai/moves';
 import { bossIsInvulnerable } from './pai/boss';
 import JSZip from 'jszip';
+import { downloadPatch, shareGame } from './pai/solar/share';
 import { collectSources, SINGLE_FILE } from './platform';
 import { G, fmtNum, fmtTime, clamp } from './core';
 import { CFG, RARITIES, SLOTS, AFFIX_MAP, PASSIVES, STAT_INFO, DIFFS, BOSSES, DUNGEON, BOONS, APPEARANCE, ROOM_NAMES, POTION_PRICE } from './data';
@@ -373,7 +374,7 @@ export function createUI(root: HTMLElement) {
   // ---------- Pause / Settings / Help / Save ----------
   ui.openPause = () => {
     if (busy()) return;
-    if (G.paused) return; G.paused = true; open('pause', `${head('พักเกม')}<div class="menulist"><button data-a="close">▶ เล่นต่อ</button><button data-a="open-inv">🎒 กระเป๋า</button><button data-a="open-settings">⚙ ตั้งค่า</button><button data-a="open-help">📖 วิธีเล่น</button>${G.mode === 'dungeon' ? '<button data-a="leave">🏠 ออกจากดันเจี้ยน (กลับบ้านพัก)</button>' : '<button data-a="save">💾 บันทึกเกม</button>'}<button data-a="gomenu">🚪 กลับเมนูหลัก</button></div>`, 'sm');
+    if (G.paused) return; G.paused = true; open('pause', `${head('พักเกม')}<div class="menulist"><button data-a="close">▶ เล่นต่อ</button><button data-a="open-inv">🎒 กระเป๋า</button><button data-a="open-settings">⚙ ตั้งค่า</button><button data-a="open-help">📖 วิธีเล่น</button>${G.mode === 'dungeon' ? '<button data-a="leave">🏠 ออกจากดันเจี้ยน (กลับบ้านพัก)</button>' : '<button data-a="save">💾 บันทึกเกม</button>'}<button data-a="share">🔗 แชร์เกม</button><button data-a="dl-patch">⬇ โค้ดอัปเดต (ZIP)</button><button data-a="gomenu">🚪 กลับเมนูหลัก</button></div>`, 'sm');
   };
   const slider = (id: string, label: string, min: number, max: number, step: number, val: number) => `<label class="sl"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}v">${val}</b></label>`;
   let setBack = '';
@@ -411,7 +412,7 @@ export function createUI(root: HTMLElement) {
     const has = S.hasSave() && G.hasSave;
     menu.innerHTML = `<div class="mwrap"><div class="logo"><div class="l0">โลกแฟนตาซีแอ็กชัน 3 มิติ</div><h1>PAI<br>B</h1><div class="l1">นักล่าแห่งห้วงลึก</div></div>
     <div class="mbtns"><button data-a="m-continue" ${has ? '' : 'disabled'}><i></i>เล่นต่อ</button><button data-a="m-new"><i></i>เริ่มเกมใหม่</button><button data-a="m-settings"><i></i>ตั้งค่า</button><button data-a="m-help"><i></i>วิธีเล่น</button><button data-a="m-save"><i></i>จัดการเซฟ</button></div>
-    <div class="mfoot"><button data-a="dl-zip">⬇ ซอร์สโค้ด (ZIP)</button><button data-a="dl-html">⬇ ไฟล์เกม (HTML)</button><span>เล่นฟรี · ไม่ต้องสมัคร · บันทึกอัตโนมัติ · รองรับมือถือ</span></div></div><div class="mhint">ประตูมิติรออยู่ในบ้านพักนักล่า…</div>`;
+    <div class="mfoot"><button data-a="dl-zip">⬇ ซอร์สโค้ด (ZIP)</button><button data-a="dl-html">⬇ ไฟล์เกม (HTML)</button><span>เล่นฟรี · ไม่ต้องสมัคร · บันทึกอัตโนมัติ · รองรับมือถือ</span></div></div><div class="mhint">ประตูมิติรออยู่ในบ้านพักนักล่า…</div><div style="position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;z-index:5"><button data-a="share" style="padding:8px 12px;border-radius:18px;border:1px solid #e0b040;background:rgba(6,10,20,.88);color:#ffe9a8;font-size:13px;pointer-events:auto;touch-action:manipulation">🔗 แชร์เกม</button><button data-a="dl-patch" style="padding:8px 12px;border-radius:18px;border:1px solid #e0b040;background:rgba(6,10,20,.88);color:#ffe9a8;font-size:13px;pointer-events:auto;touch-action:manipulation">⬇ โค้ดอัปเดต (ZIP)</button></div>`;
   }
   ui.showMenu = () => { showMenuBase(); }; ui.hideMenu = () => { menu.classList.add('hidden'); cur = ''; G.uiOpen = false; modal.classList.add('hidden'); };
 
@@ -517,7 +518,7 @@ export function createUI(root: HTMLElement) {
       case 'quality': G.applyQuality(+v); renderSettings(cur === 'settings' && G.mode === 'menu' ? 'm-back' : 'pausebk'); break;
       case 'model': G.setHeroModel(v); renderSettings(setBack); break;
       case 'boon': { const cb = ui.boonCb; closeModal(true, true); cb?.(id); break; }
-      case 'dl-zip': downloadZip(); break; case 'dl-html': downloadHtml(); break;
+      case 'dl-zip': downloadZip(); break; case 'dl-patch': void downloadPatch(); break; case 'share': void shareGame(); break; case 'dl-html': downloadHtml(); break;
       case 'exp': dlBlob(new Blob([JSON.stringify(G.save)], { type: 'application/json' }), 'pai-b-save.json'); ui.toast('ส่งออกเซฟแล้ว'); break;
       case 'delsave': if (confirm('ลบเซฟทั้งหมด? ไม่สามารถกู้คืนได้')) { S.deleteSave(); G.hasSave = false; G.save = S.defaultSave(); ui.toast('ลบเซฟแล้ว'); renderSave('m-back'); } break;
     }

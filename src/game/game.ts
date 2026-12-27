@@ -2,6 +2,8 @@ import { resetExit, onVictory, updateExit, requestReturn, flushPending, claimPen
 import { openDoomMenu } from './pai/overlay';
 import { resetPlayerPower } from './pai/playerPower';
 import { updateVfx } from './pai/vfx';
+import { cinemaActive, stepCinema, cinemaCamera, applyView } from './pai/solar/cinema';
+import { updateForm } from './pai/solar/form';
 import { buildArena } from './pai/arena';
 import { initDebug } from './pai/debug';
 import * as THREE from 'three';
@@ -779,8 +781,11 @@ function loop() {
       pl.rig.root.position.copy(pl.pos); pl.rig.root.rotation.y = pl.yaw;
       const tg = pl.anim.tgt; locoPose(tg, { t: G.time, phase: 0, speed: 0, lx: 0, lz: 0, armed: false, sprint: false, turn: 0 }); tg[JI_HEAD()] = 0; pl.anim.set('menu', 0.2); pl.anim.update(rdt); applyPose(pl.rig, pl.anim.cur); updateSecondary(pl.rig, rdt, 0, 0, 0, 0, 0, G.time); pl.trail.update(rdt);
       for (const e of G.enemies as Enemy[]) updateEnemy(e, dt);
+    } else if (cinemaActive()) {
+      stepCinema(rdt); // คัตซีน: พักโลกของเกมทั้งหมด
     } else {
       updatePlayer(dt, rdt);
+      updateForm(dt);
       for (const e of [...G.enemies] as Enemy[]) updateEnemy(e, dt);
       updateHazards(dt);
       updateWeaponFx(dt);
@@ -795,7 +800,7 @@ function loop() {
     if (w.sky) w.sky.position.copy(camera.position);
     if (w.portal && mode === 'lobby') { const d = pl.pos.distanceTo(w.portal.pos); setPortalHum(clamp(1 - d / 22, 0, 1)); } else setPortalHum(0);
     ambientFx(dt);
-    updateCamera(rdt, dt);
+    if (cinemaActive()) cinemaCamera(camera); else { updateCamera(rdt, dt); applyView(camera, rdt); }
     G.fx.update(frozen ? 0 : rdt * (ts < 1 ? Math.max(ts, 0.4) : 1), camera, H * renderer.getPixelRatio());
     updateBars(camera);
     G.ui.update(rdt, nearestInteractSafe());
@@ -811,7 +816,7 @@ function loop() {
 G.simulate = (sec: number) => {
   for (let i = 0; i < Math.round(sec * 30); i++) {
     if (G.paused || (G.uiOpen && G.mode === 'dungeon')) continue;
-    const dt = 1 / 30; G.time += dt; updatePlayer(dt, dt); for (const e of [...G.enemies] as Enemy[]) updateEnemy(e, dt); updateHazards(dt); updateWeaponFx(dt); updateVfx(dt); if (G.mode === 'dungeon') { updateRun(dt); updateExit(dt); }
+    const dt = 1 / 30; G.time += dt; updatePlayer(dt, dt); updateForm(dt); for (const e of [...G.enemies] as Enemy[]) updateEnemy(e, dt); updateHazards(dt); updateWeaponFx(dt); updateVfx(dt); if (G.mode === 'dungeon') { updateRun(dt); updateExit(dt); }
     G.fx.update(dt, camera, H * renderer.getPixelRatio()); updateCamera(dt, dt);
   }
 };
