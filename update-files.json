@@ -1,0 +1,29 @@
+{
+  "title": "PAI B — อัปเดต: THE VOID ถาวร + อัปสกิลพลังเซนทรี + ลื่นขึ้น",
+  "notes": [
+    "บอสเซนทรีเลือดเหลือ 30% มีคัตซีนใหม่แล้วเป็น Void ถาวร ใช้สกิลเดียวคือ ทิพ (อยู่ในวงตายทันที, โล่อมตะ V กันได้, หลังยิงเปิดช่อง 3.2 วิ)",
+    "อัปสกิลพลังเซนทรีได้ (Lv.1-10) ที่หน้าสกิล (K) แท็บ พลังเซนทรี",
+    "ปรับความลื่น: เตรียม shader/โมเดลล่วงหน้า ลดร่างเงาและ draw call ของหลุม ปรับความละเอียดอัตโนมัติเป้า 60 FPS"
+  ],
+  "files": [
+    "update-files.json",
+    "scripts/make-update.mjs",
+    "next.config.ts",
+    "src/app/globals.css",
+    "src/game/game.ts",
+    "src/game/player.ts",
+    "src/game/rig.ts",
+    "src/game/ui.ts",
+    "src/game/pai/boss.ts",
+    "src/game/pai/debug.ts",
+    "src/game/pai/moves.ts",
+    "src/game/pai/playerPower.ts",
+    "src/game/pai/powerSkills.ts",
+    "src/game/pai/shaderWarm.ts",
+    "src/game/pai/tip.ts",
+    "src/game/pai/vfx.ts",
+    "src/game/pai/solar/cinema.ts",
+    "src/game/pai/solar/fx.ts",
+    "src/game/pai/solar/share.ts"
+  ]
+}

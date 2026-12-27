@@ -10,9 +10,11 @@ import { playCutsceneMusic, pauseCutsceneMusic, stopCutsceneMusic } from './musi
 import { CUTIN_ART } from './cutinArt';
 import { makeAura, sprite, wash, SUN_WASH, gather, Aura } from './fx';
 
+/** awaken = ท่า X, void = ท่า G ของผู้เล่น, abyss = บอสกลายเป็น Void ถาวรที่ 30% */
+type CineKind = 'awaken' | 'void' | 'abyss';
 interface Opts { pos: THREE.Vector3; yaw: number; scale: number; actor: THREE.Object3D; onEnd: () => void }
 interface Cine {
-  kind: 'awaken' | 'void'; t: number; dur: number; o: Opts; mode: string; yaw: number;
+  kind: CineKind; t: number; dur: number; o: Opts; mode: string; yaw: number;
   scene: THREE.Group; rig: ReturnType<typeof standIn>; anim: Animator; aura: Aura;
   ceil: number; step: (c: Cine, dt: number) => void; cleanup: (() => void)[]; once: Set<string>;
   camPos: THREE.Vector3; camLook: THREE.Vector3; fov: number;
@@ -59,7 +61,7 @@ function openYaw(head: THREE.Vector3, want: number) {
   return best;
 }
 
-export function playCinema(kind: 'awaken' | 'void', o: Opts) {
+export function playCinema(kind: CineKind, o: Opts) {
   abortCinema(); initPoses(); endForm(false);
   const scene = new THREE.Group(); G.scene.add(scene);
   const rig = standIn(false, 'cine'); rig.root.scale.setScalar(o.scale); rig.root.position.copy(o.pos); scene.add(rig.root);
@@ -71,7 +73,7 @@ export function playCinema(kind: 'awaken' | 'void', o: Opts) {
   rig.root.visible = false; // ไม่ให้ร่างของฉากเองถูกนับเป็นเพดาน
   const ceil = ceilingAt([0, 2, 4].map((d) => new V3(o.pos.x + Math.sin(yaw) * d, o.pos.y, o.pos.z + Math.cos(yaw) * d)));
   rig.root.visible = true;
-  const c: Cine = { ceil, kind, t: 0, dur: kind === 'awaken' ? AWAKEN_SEC : 7, o, mode: G.mode, yaw, scene, rig, anim: new Animator(), aura, step: kind === 'awaken' ? awaken : voidShift, cleanup: [() => (o.actor.visible = true)], once: new Set(), camPos: G.camera.position.clone(), camLook: G.cam.look.clone(), fov: 50 };
+  const c: Cine = { ceil, kind, t: 0, dur: kind === 'awaken' ? AWAKEN_SEC : kind === 'abyss' ? 7.6 : 7, o, mode: G.mode, yaw, scene, rig, anim: new Animator(), aura, step: kind === 'awaken' ? awaken : kind === 'abyss' ? abyss : voidShift, cleanup: [() => (o.actor.visible = true)], once: new Set(), camPos: G.camera.position.clone(), camLook: G.cam.look.clone(), fov: 50 };
   cur = c; G.cine = { kind: 'solar', t: 0 };
   G.input.keys.clear(); G.input.attackHeld = false; G.input.blockHeld = false;
   // ซ่อนศัตรูที่อาจบังกล้อง
@@ -89,7 +91,7 @@ function overlay(c: Cine) {
   const root = document.createElement('div'); root.className = 'solar-cine';
   root.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:30;overflow:hidden';
   const bar = 'position:absolute;left:0;right:0;height:8%;background:#000';
-  const title = c.kind === 'awaken' ? ['SENTRY', 'THE POWER OF ONE MILLION SUNS', '#ffe59a'] : ['THE VOID', 'VOID TRANSFORMATION', '#c9a4ff'];
+  const title = c.kind === 'awaken' ? ['SENTRY', 'THE POWER OF ONE MILLION SUNS', '#ffe59a'] : c.kind === 'abyss' ? ['THE VOID', 'ไม่มีทางกลับอีกแล้ว', '#c9a4ff'] : ['THE VOID', 'VOID TRANSFORMATION', '#c9a4ff'];
   // ภาพคัตอินแบบคอมิก: พื้นหลังเบลอเต็มจอ + กรอบภาพกลางจอ
   const art = c.kind === 'awaken' ? `<div data-art style="position:absolute;inset:0;opacity:0;overflow:hidden;background:#1a0c00">
       <img src="${CUTIN_ART}" alt="" style="position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(22px) brightness(.55) saturate(1.3)">
@@ -298,6 +300,32 @@ function voidShift(c: Cine, dt: number) {
   ui.title.style.opacity = String(sm(5.3, 5.9, t));
   ui.flash.style.background = '#05000c';
   ui.flash.style.opacity = String(Math.max(sm(4.3, 4.5, t) * (1 - sm(4.5, 4.9, t)), sm(6.7, 7, t) * 0.85));
+}
+
+// ---------- 30% : ABYSS — ความมืดกลืนร่างถาวร ----------
+function abyss(c: Cine, dt: number) {
+  voidShift(c, dt); // ใช้ช็อตและการสลับร่างเดียวกับ Void เดิม แล้วเพิ่มการระเบิดความมืดหลังสลับร่าง
+  const t = c.t, s = c.o.scale, ui = uiOf(c), p = c.o.pos;
+  if (once(c, 'rings', t >= 4.5)) {
+    const rings = [0, 1, 2, 3].map(() => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x9a40ff).multiplyScalar(1.8), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y + 0.12, p.z); c.scene.add(m); return m;
+    });
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: 0x030008, transparent: true, opacity: 0.85, depthWrite: false }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(p.x, p.y + 0.08, p.z); c.scene.add(pool);
+    (c as any).ab = { rings, pool }; G.world.setDark?.(true);
+    c.cleanup.push(() => { if (c.t < 4.5) G.world.setDark?.(false); });
+  }
+  const ab = (c as any).ab;
+  if (ab) {
+    ab.pool.scale.setScalar(0.1 + sm(4.5, 6.2, t) * 7 * s);
+    ab.rings.forEach((m: THREE.Mesh, i: number) => {
+      const k = sm(4.6 + i * 0.45, 6.0 + i * 0.45, t); m.scale.setScalar(0.2 + k * (8 + i * 4));
+      (m.material as THREE.MeshBasicMaterial).opacity = k > 0 ? 1 - k : 0;
+    });
+    if (dt > 0 && t < 7) G.shake = Math.max(G.shake, 0.3);
+  }
+  ui.flash.style.opacity = String(Math.max(sm(4.3, 4.5, t) * (1 - sm(4.5, 4.9, t)), sm(7.3, 7.6, t) * 0.85));
 }
 
 // ---------- มุมกล้องพิเศษระหว่างเล่น (ผสมกับกล้องปกติ) ----------

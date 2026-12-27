@@ -750,8 +750,9 @@ export function setAppearance(rig: Rig, hair: string, cape: string) {
   (rig.mats.hair as THREE.MeshToonMaterial)?.color.set(hair);
   (rig.mats.cape as THREE.MeshToonMaterial)?.color.set(cape);
 }
+const flashColor = new THREE.Color(); // ใช้ซ้ำ: ฟังก์ชันนี้ถูกเรียกหลายครั้งต่อเฟรม
 export function flashRig(rig: Rig, k: number, col = 0xffffff) {
-  const c = new THREE.Color(col).multiplyScalar(k);
+  const c = flashColor.set(col).multiplyScalar(k);
   for (const m of rig.flashMats) (m as any).emissive?.copy(c);
 }
 export function setSwordHand(rig: Rig, inHand: boolean) {

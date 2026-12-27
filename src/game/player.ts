@@ -265,13 +265,24 @@ export function hurtPlayer(e: Enemy | null, mult: number, o: { kb?: number; dir?
   else { pl.state = kb >= 2.5 ? 'stagger' : 'hit'; pl.t = 0; pl.stagT = kb >= 2.5 ? 0.6 : 0.32; pl.kbv.copy(o.dir || new V3()).multiplyScalar(kb * 1.4); }
   pl.queued = false; pl.charge = 0; pl.chargeOn = false; pl.trail.hist.length = 0;
 }
+/** ตายทันที ("ทิพ" ของบอส Void): เกราะ บล็อก และอมตะตอนกลิ้งกันไม่ได้ — กันได้เฉพาะโล่อมตะ V และสถานะที่โจมตีไม่ได้ */
+export function killPlayer() {
+  const pl = G.pl; if (pl.dead || G.mode !== 'dungeon' || G.run?.done || playerUntouchable()) return;
+  if (G.debug?.god) return;
+  G.fx.float(new V3(pl.pos.x, pl.pos.y + 2.2, pl.pos.z), 'ถูกลบ!', 'hurt');
+  sfx('hurt'); G.ui.hurt(); G.shake = Math.max(G.shake, 0.6); flashRig(pl.rig, 0.9, 0x9030ff); sn().grab = null;
+  die();
+}
+function die() {
+  const pl = G.pl; pl.hp = 0; pl.dead = true; pl.state = 'dead'; pl.t = 0; pl.deadT = 0; pl.charge = 0; G.cine = null; sfx('die'); G.slowT = 1.2; G.slowScale = 0.3;
+}
 function applyDamage(d: number, blocked: boolean) {
   const pl = G.pl;
   if (G.debug?.god) return;
   if (pl.dr) d = Math.max(1, Math.round(d * (1 - pl.dr))); pl.hp -= d; pl.lastHit = 0;
   G.fx.float(new V3(pl.pos.x, pl.pos.y + 2.2, pl.pos.z), String(d), blocked ? 'guard' : 'hurt');
   if (!blocked) { sfx('hurt'); G.shake = Math.max(G.shake, 0.4); G.hitstop = Math.max(G.hitstop, 0.05); G.ui.hurt(); flashRig(pl.rig, 0.9, 0xff3030); pl.flash = 1; pl.ult = Math.min(100, pl.ult + 2); }
-  if (pl.hp <= 0) { pl.hp = 0; pl.dead = true; pl.state = 'dead'; pl.t = 0; pl.deadT = 0; pl.charge = 0; G.cine = null; sfx('die'); G.slowT = 1.2; G.slowScale = 0.3; }
+  if (pl.hp <= 0) die();
 }
 
 // ================== อัปเดตหลัก ==================

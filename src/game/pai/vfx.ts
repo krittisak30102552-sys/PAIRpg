@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { G, V3, rnd } from '../core';
 
-interface Task { t: number; upd: (dt: number, t: number) => boolean | void; objs: THREE.Object3D[]; owner: 'boss' | 'player' }
+interface Task { done?: boolean; t: number; upd: (dt: number, t: number) => boolean | void; objs: THREE.Object3D[]; owner: 'boss' | 'player' }
 let tasks: Task[] = [];
 
 function free(k: Task) {
+  k.done = true;
   for (const o of k.objs) { o.parent?.remove(o); o.traverse((x: any) => { if (x.userData.shared) return; x.geometry?.dispose(); x.material?.dispose?.(); }); }
 }
 /** เริ่มงานเอฟเฟกต์: upd คืน true เมื่อจบ */
@@ -17,7 +18,7 @@ export function task(owner: 'boss' | 'player', upd: Task['upd'], ...objs: THREE.
 export function updateVfx(dt: number) {
   if (dt <= 0) return;
   for (const k of tasks.slice()) {
-    if (!tasks.includes(k)) continue;
+    if (k.done) continue; // ถูกยกเลิกระหว่างเฟรมนี้
     k.t += dt;
     if (k.upd(dt, k.t)) { const i = tasks.indexOf(k); if (i >= 0) { tasks.splice(i, 1); free(k); } }
   }

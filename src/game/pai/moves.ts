@@ -311,7 +311,10 @@ function dangerFloor(c: Caster, safe: THREE.Vector3, r: number) {
   return [task('boss', (_d, t) => { (red.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.abs(Math.sin(t * 4)) * 0.16; beam.rotation.y = t; void c; return false; }, red, green, beam)];
 }
 /** เงาตามตัว */
+const ghostAt = new WeakMap<Rig, number>();
 export function ghost(owner: 'boss' | 'player', rig: Rig, color: number, life = 0.35) {
+  // clone โมเดลทั้งตัวมีราคาแพง: จำกัดไม่เกิน ~15 เงาต่อวินาทีต่อร่าง (เดิมสร้างทุกเฟรม)
+  const last = ghostAt.get(rig); if (last !== undefined && G.time >= last && G.time - last < 0.065) return; ghostAt.set(rig, G.time);
   const g = rig.root.clone(true); const m = glowMat(color, 0.35, 1.2);
   const rm: THREE.Object3D[] = []; g.traverse((o: any) => { if (o.isMesh) { if (o.userData.outline) rm.push(o); else { o.material = m; o.userData.shared = true; o.castShadow = false; } } }); rm.forEach((o) => o.parent?.remove(o));
   task(owner, (_d, t) => { m.opacity = 0.35 * (1 - t / life); if (t >= life) m.dispose(); return t >= life; }, g);

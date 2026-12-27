@@ -12,10 +12,10 @@ import { preloadMusic } from './solar/music';
 import { sn, freshSn } from './status';
 import { tipErase, clearCraters, makeBubble, freeBubble } from './tip';
 import { bossIsInvulnerable, interruptBoss } from './boss';
+import { snLv, snMul, snCdMul, snShieldSec, snVoidSec, snTipCd, snEffect } from './powerSkills';
 
 export const sentryOn = () => G.save.power === 'sentry' && !!G.save.powers?.sentry;
-export const powerCd = (i: number) => (PLAYER_CD[i] * (1 - (G.D?.cdr || 0))) / (i === 4 || i === 5 ? G.D?.ultGain || 1 : 1);
-const TIP_CD = 1.5;
+export const powerCd = (i: number) => (PLAYER_CD[i] * snCdMul(i) * (1 - (G.D?.cdr || 0))) / (i === 4 || i === 5 ? G.D?.ultGain || 1 : 1);
 let active: { slot: number; move: Move; cast: unknown } | null = null;
 let bubble: THREE.Group | null = null;
 let reticle: THREE.Mesh | null = null;
@@ -45,14 +45,14 @@ function acquire(live: boolean): () => THREE.Vector3 {
 const bossCut = (e: any) => (e.ai ? 0.5 : 1);
 
 /** จับศัตรูค้างกลางอากาศ (updateEnemy จะข้าม AI ของตัวที่ held) */
-function gripEnemy(e: Enemy): Grip {
+function gripEnemy(e: Enemy, power: number): Grip {
   const y0 = e.pos.y; const h = e as any;
   h.held = true; e.atkDef = null; e.vel.set(0, 0, 0); e.kbv.set(0, 0, 0); G.endToken?.(e);
   if (h.ai) interruptBoss(e); else if (!e.dead) { e.state = 'stagger'; e.t = 0; e.ttl = 1; }
   return {
     pos: e.pos, radius: e.def.radius,
     set: (x, y, z) => { if (!e.dummy) G.world.move(e.pos, x - e.pos.x, z - e.pos.z, e.def.radius, 2.5, 0.5); e.pos.y = y0 + y; },
-    hurt: (mult) => { if (!e.dead) damageEnemy(e, mult * bossCut(e), { skill: true, heavy: true, stg: 60 }); },
+    hurt: (mult) => { if (!e.dead) damageEnemy(e, mult * power * bossCut(e), { skill: true, heavy: true, stg: 60 }); },
     release: () => { h.held = false; e.pos.y = y0; if (!e.dead && !h.ai) { e.state = 'stagger'; e.t = 0; e.ttl = 0.9; } },
   };
 }
@@ -82,7 +82,7 @@ export function castSentry(slot: number) {
 function enterVoid() {
   const pl = G.pl, s = sn();
   active?.move.cancel(); finish();
-  s.void = VOID_SEC.player; s.tipCd = 0.3; pl.state = 'free'; pl.wcast = null; pl.skill = '';
+  s.void = snVoidSec(VOID_SEC.player); s.tipCd = 0.3; pl.state = 'free'; pl.wcast = null; pl.skill = '';
   wearForm(true, s.void + 1);
   G.ui.bossCast?.(MOVE_NAMES[5], true);
   G.ui.toast('ร่าง Void — ไม่มีใครโจมตีได้ · เล็งเป้าแล้วกด Q "ทิพ"', 'good');
@@ -99,7 +99,7 @@ function castTip() {
   const e = screenTarget(60, 0.55);
   if (!e) { G.ui.toast('ไม่มีเป้าหมาย — หันกล้องไปที่เป้า', 'warn'); return; }
   if (bossIsInvulnerable(e)) { G.ui.toast('เป้าหมายอมตะอยู่ รอให้เปิดช่องก่อน', 'warn'); s.tipCd = 0.5; return; }
-  s.tipCd = TIP_CD;
+  s.tipCd = snTipCd();
   initClips();
   if (pl.state === 'free' || pl.state === 'block') {
     pl.yaw = yawOf(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z);
@@ -127,13 +127,13 @@ function release(slot: number) {
       for (const e of targets()) {
         if (except?.has(e) || Math.abs(e.pos.y - pl.pos.y) > 4 || !test(e.pos, e.def.radius)) continue;
         const dir = new V3(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
-        damageEnemy(e, mult * bossCut(e), { skill: true, kb, stg: kb * 4, dir }); out.push(e);
+        damageEnemy(e, mult * snMul(slot) * bossCut(e), { skill: true, kb, stg: kb * 4, dir }); out.push(e);
       }
       return out;
     },
-    shield: (sec) => { s.shield = sec; G.ui.toast(`โล่อมตะ ${sec} วินาที`, 'good'); },
+    shield: (base) => { const sec = snShieldSec(base); s.shield = sec; G.ui.toast(`โล่อมตะ ${sec} วินาที`, 'good'); },
     grab: (test) => {
-      for (const e of targets()) if (e.rig.root.visible && !bossIsInvulnerable(e) && Math.abs(e.pos.y - pl.pos.y) < 3 && test(e.pos, e.def.radius)) return gripEnemy(e);
+      for (const e of targets()) if (e.rig.root.visible && !bossIsInvulnerable(e) && Math.abs(e.pos.y - pl.pos.y) < 3 && test(e.pos, e.def.radius)) return gripEnemy(e, snMul(slot));
       return null;
     },
     alt: () => s.alt,
@@ -170,10 +170,14 @@ export function sentryHud(i: number) {
   if (i === 0 && s.fly && active) { left = Math.max(0, active.move.dur - (pl.u || 0)); name = 'หยุดยิง'; }
   if (i === 3 && s.shield > 0) left = s.shield;
   if (s.void > 0) {
-    if (i === 0) { name = 'ทิพ'; icon = '🕳️'; desc = 'ชี้ไปที่เป้าหมาย แล้วลบมันหายไป'; cd = s.tipCd; frac = cd / TIP_CD; left = 0; }
+    if (i === 0) { name = 'ทิพ'; icon = '🕳️'; desc = 'ชี้ไปที่เป้าหมาย แล้วลบมันหายไป'; cd = s.tipCd; frac = cd / snTipCd(); left = 0; }
     else { name = '-'; icon = '🔒'; desc = 'ใช้ไม่ได้ในร่าง Void'; cd = 0; frac = 0; left = i === 5 ? s.void : 0; }
   }
-  return { name, icon, desc, cd, frac: clamp(frac, 0, 1), left };
+  return { name, icon, desc: `${desc} (Lv.${snLv(i)})`, cd, frac: clamp(frac, 0, 1), left };
+}
+/** ข้อมูลสกิลพลังเซนทรีสำหรับหน้าอัปเกรด */
+export function sentrySkillList() {
+  return MOVE_NAMES.map((name, i) => ({ name, icon: MOVE_ICONS[i], desc: DESC[i], lv: snLv(i), effect: snEffect(i, PLAYER_CD[i], SHIELD_SEC.player, VOID_SEC.player) }));
 }
 const DESC = [
   `บินและยิงลำแสงต่อเนื่อง 15 วิ ไม่โดนโจมตี (กดซ้ำเพื่อยกเลิก)`,

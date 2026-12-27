@@ -1,6 +1,7 @@
 
-import { sentryOn, sentryHud } from './pai/playerPower';
-import { bossIsInvulnerable } from './pai/boss';
+import { sentryOn, sentryHud, sentrySkillList } from './pai/playerPower';
+import { bossIsInvulnerable, bossExposed } from './pai/boss';
+import { SN_LV_IDS, SN_MAX_LV } from './pai/powerSkills';
 import JSZip from 'jszip';
 import { downloadPatch, shareGame } from './pai/solar/share';
 import { collectSources, SINGLE_FILE } from './platform';
@@ -71,9 +72,10 @@ export function createUI(root: HTMLElement) {
       const paint = (b: HTMLElement, i: number) => {
         const sn = sentryOn();
         const h = sn ? sentryHud(i) : null; const d = h || kit.skills[i]; const cd = h ? h.cd : (w && pl.cds[t + '_' + i]) || 0; const has = sn || !!w;
-        const q = (c: string) => b.querySelector(c) as HTMLElement; const txt = (c: string, v: string) => { const n = q(c); if (n && n.textContent !== v) n.textContent = v; };
+        const parts: Record<string, HTMLElement> = ((b as any)._parts ||= {});
+        const q = (c: string) => (parts[c] ||= b.querySelector(c) as HTMLElement); const txt = (c: string, v: string) => { const n = q(c) as any; if (n && n._v !== v) { n._v = v; n.textContent = v; } };
         txt('.ic', has ? d.icon : '🚫'); txt('.nm', has ? d.name : '-'); const shown = h && h.left > 0 ? h.left : cd; txt('.ct', shown > 0 ? shown.toFixed(shown < 10 ? 1 : 0) : '');
-        q('.cd').style.height = cd > 0 ? (h ? h.frac : clamp(cd / skillCooldown(t, i), 0, 1)) * 100 + '%' : '0%';
+        const hh = cd > 0 ? ((h ? h.frac : clamp(cd / skillCooldown(t, i), 0, 1)) * 100).toFixed(0) + '%' : '0%'; const cdEl = q('.cd') as any; if (cdEl._h !== hh) { cdEl._h = hh; cdEl.style.height = hh; }
         const title = has ? `[${SKILL_KEYS[i]}] ${d.name} — ${d.desc}` : 'ไม่ได้ใส่อุปกรณ์'; if (b.title !== title) { b.title = title; b.style.setProperty('--c', sn ? '#ffc83a' : w ? kit.color : '#666'); }
         b.classList.toggle('nomp', !sn && pl.mp < SKILL_MP[i]); b.classList.toggle('ready', i === 5 && has && cd <= 0);
       };
@@ -88,7 +90,7 @@ export function createUI(root: HTMLElement) {
     const ri = $('#roomI', el)!; if (G.mode === 'dungeon' && G.run) { ri.classList.remove('hidden'); const cur = G.curRoom; const left = (G.enemies as any[]).filter((e) => !e.dead && !e.dummy).length; $('#roomName', el)!.textContent = (G.run.mode === 'boss' ? 'ล่าบอส' : 'ห้อง ' + ((cur?.i ?? 0) + 1) + '/' + G.world.rooms.length) + ' — ' + (cur ? (G.run.mode === 'boss' ? 'สนามล่าบอส' : ROOM_NAMES[cur.i]) : ROOM_NAMES[0]); $('#roomEn', el)!.innerHTML = left > 0 ? `ศัตรูที่เหลือ: <b>${left}</b> · เวลา ${fmtTime(G.time - G.run.t0)}` : cur?.cleared ? '<span style="color:#7fe8ff">ห้องนี้เคลียร์แล้ว</span>' : 'ไม่มีศัตรู'; } else ri.classList.add('hidden');
     // บอส
     const boss = (G.enemies as any[]).find((e) => e.isBoss && !e.dead && e.alerted); const bb = $('#bossBar', el)!;
-    if (boss) { bb.classList.remove('hidden'); $('#bossName', el)!.textContent = boss.def.name + (boss.phase >= 2 ? '  ⚠ เฟส ' + boss.phase : '') + (bossIsInvulnerable(boss) ? '  🛡 อมตะ' : ''); const r = clamp(boss.hp / boss.maxHp, 0, 1) * 100; $('#bossHp', el)!.style.width = r + '%'; const b2 = $('#bossHp2', el)!; const cw = parseFloat(b2.style.width || '100'); b2.style.width = (cw + (r - cw) * Math.min(1, dt * 2)) + '%'; } else bb.classList.add('hidden');
+    if (boss) { bb.classList.remove('hidden'); const open = bossExposed(boss); const bn = boss.def.name + (boss.phase >= 2 ? '  ⚠ เฟส ' + boss.phase : '') + (bossIsInvulnerable(boss) ? '  🛡 อมตะ' : open > 0 ? '  ⚔ เปิดช่อง ' + open.toFixed(1) : ''); if (cache.bn !== bn) { cache.bn = bn; $('#bossName', el)!.textContent = bn; } const r = clamp(boss.hp / boss.maxHp, 0, 1) * 100; $('#bossHp', el)!.style.width = r + '%'; const b2 = $('#bossHp2', el)!; const cw = parseFloat(b2.style.width || '100'); b2.style.width = (cw + (r - cw) * Math.min(1, dt * 2)) + '%'; } else bb.classList.add('hidden');
     // lock marker
     const lm = $('#lockM', el)!; if (pl.lock && !pl.lock.dead) { const v = pl.lock.pos.clone(); v.y += pl.lock.height * 0.6; v.project(G.camera); if (v.z < 1) { lm.classList.remove('hidden'); lm.style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2) * innerWidth}px,${((1 - v.y) / 2) * innerHeight}px)`; } else lm.classList.add('hidden'); } else lm.classList.add('hidden');
     ui.hurtAmt = Math.max(0, ui.hurtAmt - dt * 1.6);
@@ -302,12 +304,21 @@ export function createUI(root: HTMLElement) {
   ui.openAlchemy = () => { open('alch', '', ''); renderAlch(); };
 
   // ---------- Skills ----------
+  let skTab: 'weapon' | 'power' = 'weapon';
+  const skTabs = () => (G.save.powers?.sentry ? `<div class="fl sktabs">${([['weapon', '⚔️ อุปกรณ์'], ['power', '☀️ พลังเซนทรี']] as const).map(([k, n]) => `<button class="${skTab === k ? 'on' : ''}" data-a="sktab" data-v="${k}">${n}</button>`).join('')}</div>` : '');
+  /** พลังเซนทรีไม่ใช่อุปกรณ์ แต่อัปสกิลได้ด้วยแต้มสกิลเดียวกัน */
+  function renderPowerSkills() {
+    const s = G.save;
+    modal.innerHTML = `<div class="ui-panel">${head('พลังเซนทรี — อัปเกรดสกิล', `แต้มสกิลคงเหลือ: <b style="color:#ffd34a">${s.skillPts}</b>${sentryOn() ? '' : ' · ยังไม่ได้สวมพลัง (สวมที่ด็อกเตอร์ดูม)'}`)}${skTabs()}
+    <div class="skl">${sentrySkillList().map((d, i) => `<div class="skr" style="--c:#ffc83a"><div class="sic">${d.icon}</div><div class="sinfo"><b>[${SKILL_KEYS[i]}] ${d.name}</b><div>${d.desc}</div><div class="sm">${d.effect} · เลเวล <b>${d.lv}/${SN_MAX_LV}</b></div></div><button class="pri" data-a="skup" data-id="${SN_LV_IDS[i]}" ${s.skillPts < 1 || d.lv >= SN_MAX_LV ? 'disabled' : ''}>${d.lv >= SN_MAX_LV ? 'MAX' : 'อัปเกรด'}</button></div>`).join('')}</div></div>`;
+  }
   function renderSkills() {
+    if (skTab === 'power' && G.save.powers?.sentry) return renderPowerSkills();
     const s = G.save; const t = S.weaponTypeOf(s.eq.weapon) as WeaponType; const kit = KITS[t];
-    modal.innerHTML = `<div class="ui-panel">${head('ลูกแก้วเวทมนตร์ — สกิล' + weaponDef(t).name, `แต้มสกิลคงเหลือ: <b style="color:#ffd34a">${s.skillPts}</b>`)}
+    modal.innerHTML = `<div class="ui-panel">${head('ลูกแก้วเวทมนตร์ — สกิล' + weaponDef(t).name, `แต้มสกิลคงเหลือ: <b style="color:#ffd34a">${s.skillPts}</b>`)}${skTabs()}
     <div class="skl">${kit.skills.map((d, i) => { const id = SKILL_LV_IDS[i]; const lv = id ? s.skillLv[id] || 1 : 0; const m = (d.pct / 100) * (id ? S.skillMul(s, id) : 1); return `<div class="skr" style="--c:${kit.color}"><div class="sic">${d.icon}</div><div class="sinfo"><b>[${SKILL_KEYS[i]}] ${d.name}</b><div>${d.desc}</div><div class="sm">${d.pct ? `ดาเมจรวม <b>${Math.round(m * 100)}%</b> ATK` : 'สกิลสนับสนุน'} · คูลดาวน์ ${d.cd} วิ · MP ${SKILL_MP[i] || '-'}${id ? ` · เลเวล <b>${lv}/10</b>` : ''}</div></div>${id ? `<button class="pri" data-a="skup" data-id="${id}" ${s.skillPts < 1 || lv >= 10 ? 'disabled' : ''}>${lv >= 10 ? 'MAX' : 'อัปเกรด'}</button>` : ''}</div>`; }).join('')}</div></div>`;
   }
-  ui.openSkills = () => { if (busy()) return; open('skills', '', ''); renderSkills(); };
+  ui.openSkills = () => { if (busy()) return; skTab = sentryOn() ? 'power' : 'weapon'; open('skills', '', ''); renderSkills(); };
 
   // ---------- Stats ----------
   let stSel = 'str', stLockUntil = 0;
@@ -419,7 +430,8 @@ export function createUI(root: HTMLElement) {
   const dlBlob = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
   const downloadZip = async () => {
     ui.toast('กำลังสร้างไฟล์ ZIP…'); const zip = new JSZip();
-    const files = await collectSources();
+    let files: Record<string, string>;
+    try { files = await collectSources(); } catch { ui.toast('โหลดซอร์สโค้ดไม่สำเร็จ', 'bad'); return; }
     for (const p in files) zip.file(p.replace(/^\//, ''), files[p]);
     zip.file('README.txt', 'PAI B — นักล่าแห่งห้วงลึก\n\nวิธีรัน:\n  npm install\n  npm run dev      # เปิดเกมโหมดพัฒนา\n  npm run build    # สร้างไฟล์ dist/index.html (ไฟล์เดียว เล่นได้ทันที)\n\nใช้ Three.js + TypeScript + Vite\nข้อมูลสมดุลทั้งหมดอยู่ที่ src/game/data.ts\n');
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }); dlBlob(blob, 'pai-b-source.zip'); ui.toast('ดาวน์โหลดซอร์สโค้ดแล้ว', 'good');
@@ -495,6 +507,7 @@ export function createUI(root: HTMLElement) {
       case 'reroll': { const f = forgeSel ? findItem(forgeSel) : null; if (!f) break; const rg = Math.round(f.it.price * 1.5); if (s.gold < rg || S.countOf(s, 'dust') < 2) break; s.gold -= rg; S.consume(s, 'dust', 2); S.rerollAffixes(f.it); sfx('enh'); ui.toast('สุ่มออปชั่นใหม่แล้ว', 'good'); G.recalc(); renderForge(); break; }
       case 'evolve': { const f = forgeSel ? findItem(forgeSel) : null; if (!f) break; const it = f.it; const eg = Math.round(it.price * 3 + 500); if (it.enh < 10 || it.rarity >= 7 || s.gold < eg || S.countOf(s, 'core') < 3) break; s.gold -= eg; S.consume(s, 'core', 3); it.rarity++; it.atk = Math.round(it.atk * 1.35); it.def = Math.round(it.def * 1.35); it.hp = Math.round(it.hp * 1.35); it.enh = 5; it.price = Math.round(it.price * 2.2); if (!it.passive && it.type === 'weapon') it.passive = S.pick(Object.keys(PASSIVES)); while (Object.keys(it.mods).length < RARITIES[it.rarity].affixes) { S.rerollAffixes(it); break; } sfx('legend'); ui.toast(`วิวัฒนาการสำเร็จ! → ${RARITIES[it.rarity].name}`, 'rare'); G.flashScreen('#ffe9a0'); G.recalc(); renderForge(); break; }
       case 'craft': { if (v === 'pot1' || v === 'pot5') { const n = v === 'pot1' ? 1 : 5; if (S.countOf(s, 'herb') < 2 * n || s.gold < 30 * n) break; S.consume(s, 'herb', 2 * n); s.gold -= 30 * n; S.addToInv(s, S.potionItem(n)); } else if (v === 'buy1' || v === 'buy5') { const n = v === 'buy1' ? 1 : 5; if (s.gold < POTION_PRICE * n) break; s.gold -= POTION_PRICE * n; if (!S.addToInv(s, S.potionItem(n))) { s.gold += POTION_PRICE * n; ui.toast('กระเป๋าเต็ม', 'bad'); break; } } else if (v === 'ore1') { if (S.countOf(s, 'dust') < 3 || s.gold < 50) break; S.consume(s, 'dust', 3); s.gold -= 50; S.addToInv(s, S.matItem('ore', 1)); } sfx('potion'); renderAlch(); break; }
+      case 'sktab': skTab = v as 'weapon' | 'power'; renderSkills(); break;
       case 'skup': { if (s.skillPts > 0 && (s.skillLv[id] || 1) < 10) { s.skillPts--; s.skillLv[id] = (s.skillLv[id] || 1) + 1; sfx('levelup'); renderSkills(); } break; }
       case 'stsel': stSel = v; renderStats(); break;
       case 'stq': {

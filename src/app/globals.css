@@ -187,3 +187,6 @@ body.touch #ui [data-t="wskill"] { display: none; }
 @media (orientation: landscape) and (max-width: 859px) { body.touch #ui #skills { flex-wrap: wrap; justify-content: center; width: 208px; row-gap: 18px; left: calc(50% - 18px); } }
 /* เมนูต้องอยู่เหนือแถบสกิลเสมอ */
 #ui #modal:not(.hidden) { z-index: 5; } #ui #toasts { z-index: 6; }
+
+/* แท็บหน้าอัปสกิล */
+.sktabs { margin-bottom: 8px; }

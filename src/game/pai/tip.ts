@@ -1,5 +1,6 @@
 // เอฟเฟกต์สกิล "ทิพ" (ลบเป้าหมาย + หลุมสีดำ) และฟองโล่อมตะ
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G, V3, rnd } from '../core';
 import { sfx } from '../audio';
 import { task, glowMat, smoke, spray, shockwave } from './vfx';
@@ -27,11 +28,14 @@ export function addCrater(p: THREE.Vector3, r: number) {
   const disc = new THREE.Mesh(new THREE.CircleGeometry(r * 1.35, 40), new THREE.MeshBasicMaterial({ map: craterTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05 + Math.random() * 0.01; g.add(disc);
   const rock = new THREE.MeshStandardMaterial({ color: 0x141014, roughness: 1, flatShading: true });
-  const geo = new THREE.DodecahedronGeometry(1, 0);
+  const geo = new THREE.DodecahedronGeometry(1, 0); const stones: THREE.BufferGeometry[] = []; const m = new THREE.Object3D();
   for (let i = 0; i < 22; i++) { // ขอบหลุมเป็นเศษหิน
     const a = (i / 22) * Math.PI * 2 + rnd(-0.12, 0.12), d = r * rnd(0.82, 1.05), s = r * rnd(0.05, 0.13);
-    const m = new THREE.Mesh(geo, rock); m.position.set(Math.cos(a) * d, s * 0.3, Math.sin(a) * d); m.scale.set(s, s * rnd(0.5, 0.9), s); m.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); g.add(m);
+    m.position.set(Math.cos(a) * d, s * 0.3, Math.sin(a) * d); m.scale.set(s, s * rnd(0.5, 0.9), s); m.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); m.updateMatrix();
+    stones.push(geo.clone().applyMatrix4(m.matrix));
   }
+  // รวมหินทั้งวงเป็นเมชเดียว (หลุมสะสมได้ 16 หลุม: เดิม 23 draw call ต่อหลุม เหลือ 2)
+  g.add(new THREE.Mesh(mergeGeometries(stones, false)!, rock)); geo.dispose(); stones.forEach((x) => x.dispose());
   G.scene.add(g); craters.push(g);
   if (craters.length > MAX) drop(craters.shift()!);
 }

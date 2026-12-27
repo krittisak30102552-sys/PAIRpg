@@ -35,7 +35,7 @@ export function sprite(color: number, k = 1.4, opacity = 1, rays = false) {
 // ---------- แสงสะท้อนเต็มฉาก (อยู่ใต้ HUD เสมอ) ----------
 export function wash(css: string) {
   const d = document.createElement('div');
-  d.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;background:${css}`;
+  d.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:0;background:${css}`;
   document.getElementById('ui')?.prepend(d); return d;
 }
 export const SUN_WASH = 'radial-gradient(ellipse at 50% 55%, rgba(255,232,150,.55) 0%, rgba(255,160,30,.28) 45%, rgba(255,110,0,.42) 100%)';

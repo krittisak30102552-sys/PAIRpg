@@ -6,6 +6,7 @@ import { cinemaActive, stepCinema, cinemaCamera, applyView } from './pai/solar/c
 import { updateForm } from './pai/solar/form';
 import { buildArena } from './pai/arena';
 import { initDebug } from './pai/debug';
+import { warmSkillShaders } from './pai/shaderWarm';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -17,7 +18,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { G, V3, clamp, damp, dampAng, rnd } from './core';
 import { buildLobby, buildDungeon, World } from './world';
 import { FX } from './fx';
-import { createPlayer, updatePlayer, hurtPlayer, setWeaponLook, refreshPlayerAppearance, rebuildPlayerRig, attackPressed, attackReleased, startBlock, endBlock, dodgePressed, jumpPressed, useSkill, toggleLock, toggleWeapon, canControl } from './player';
+import { createPlayer, updatePlayer, hurtPlayer, killPlayer, setWeaponLook, refreshPlayerAppearance, rebuildPlayerRig, attackPressed, attackReleased, startBlock, endBlock, dodgePressed, jumpPressed, useSkill, toggleLock, toggleWeapon, canControl } from './player';
 import { updateWeaponFx, resetWeaponFx, activeTasks } from './weaponSkills';
 import { syncWeaponModel } from './weaponModels';
 import { weaponDef, weaponType } from './weapons';
@@ -69,7 +70,7 @@ export function startGame(root: HTMLElement) {
     event.preventDefault();
     showGraphicsError('การ์ดจอหยุดทำงานชั่วคราว', 'WebGL context lost — กรุณารีโหลดหน้าเกม');
   }, false);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
   scene = new THREE.Scene(); G.scene = scene; G.renderer = renderer;
   camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 500); G.camera = camera;
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
@@ -120,11 +121,18 @@ function disposeWorld(w: World) {
 }
 // Compile shaders for the current scene while the screen is still black so the first visible frames don't hitch.
 async function warmUp() {
-  try { await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 2500))]); } catch { /* compile on first render instead */ }
+  try {
+    // shader ของฉากที่วาดผ่าน composer (render target แบบ linear) เป็นคนละโปรแกรมกับวาดลงจอตรง ต้องคอมไพล์ให้ตรงปลายทาง
+    renderer.setRenderTarget(composer ? composer.readBuffer : null);
+    warmSkillShaders(renderer, camera, scene);
+    const job = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await Promise.race([job, new Promise((r) => setTimeout(r, 2500))]);
+  } catch { renderer.setRenderTarget(null); /* compile on first render instead */ }
 }
 
 // ---- Adaptive resolution: trade a little sharpness for steady frame time, and win it back when there is headroom ----
-const SCALE_MIN = 0.8;
+const SCALE_MIN = 0.7;
 let renderScale = 1, scaleCap = 1, highT = 0, lastUpAt = -1e9;
 function pixelRatioFor(level: number) {
   const dpr = window.devicePixelRatio || 1;
@@ -363,6 +371,7 @@ G.gainExp = (n: number) => {
 };
 G.addGold = (n: number) => { G.save.gold += Math.round(n); if (G.run) G.run.gold += Math.round(n); };
 G.hurtPlayer = hurtPlayer;
+G.killPlayer = killPlayer;
 G.resetWeaponFx = resetWeaponFx;
 G.weaponFxCount = activeTasks;
 G.hitEnemy = damageEnemy;
@@ -745,7 +754,7 @@ function menuCamera(rdt: number) {
 // Recovers resolution slowly when there is headroom; remembers a cap if a recovery attempt immediately failed (no flip-flopping).
 function governFrameRate(f: number) {
   if (document.hidden || (G.mode !== 'lobby' && G.mode !== 'dungeon') || G.fading || G.uiOpen) { lowT = 0; highT = 0; return; }
-  if (f < 45) {
+  if (f < 55) { // ต่ำกว่าเป้า 60 FPS: ลดความละเอียดทีละน้อย
     highT = 0; lowT += 0.5;
     if (lowT >= 1.5) {
       lowT = 0;
@@ -758,12 +767,13 @@ function governFrameRate(f: number) {
     }
   } else {
     lowT = Math.max(0, lowT - 0.25);
-    if (f >= 57 && renderScale < scaleCap - 0.001) {
+    if (f >= 58 && renderScale < scaleCap - 0.001) {
       highT += 0.5;
       if (highT >= 8) { highT = 0; lastUpAt = G.time; setRenderScale(Math.min(scaleCap, renderScale + 0.1)); }
     } else highT = 0;
   }
 }
+let shadowTick = 0;
 function loop() {
   requestAnimationFrame(loop);
   const rdt = Math.min(clock.getDelta(), 0.1); G.rdt = rdt;
@@ -810,6 +820,8 @@ function loop() {
   grade.uniforms.dim.value = damp(grade.uniforms.dim.value, G.uiOpen && G.ui.dimWorld ? 0.4 : 0, 6, rdt);
   const fa = grade.uniforms.flash.value; fa.w = Math.max(0, fa.w - rdt * 2.5);
   bloom.enabled = G.quality >= 1;
+  // เงา: ถ้าเฟรมไม่ถึงเป้า อัปเดตแผนที่เงาเฟรมเว้นเฟรม (ลดงานวาดซ้ำเกือบครึ่งของส่วนเงา)
+  renderer.shadowMap.needsUpdate = fps >= 55 || (shadowTick ^= 1) === 1;
   if (composer) composer.render(); else renderer.render(scene, camera);
   if (G.uiOpen) { G.preview.wantArmed = G.ui.previewArmed; renderPreview(rdt); }
 }

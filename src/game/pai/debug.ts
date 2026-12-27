@@ -13,7 +13,7 @@ export function initDebug() {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); b.addEventListener('mousedown', (e) => e.stopPropagation()); bar.appendChild(b); return b;
   };
   bar.append('DEBUG (กด L ปลดเมาส์)');
-  for (const p of [100, 51, 21, 1]) btn(`เลือดบอส ${p}%`, () => { const e = G.enemies.find((x: any) => x.isBoss && !x.dead); if (e) debugSetBossHp(e, p / 100); else G.ui.toast('ไม่มีบอส'); });
+  for (const p of [100, 51, 31, 1]) btn(`เลือดบอส ${p}%`, () => { const e = G.enemies.find((x: any) => x.isBoss && !x.dead); if (e) debugSetBossHp(e, p / 100); else G.ui.toast('ไม่มีบอส'); });
   btn('รีเซ็ตคูลดาวน์', () => { for (const k in G.pl.cds) G.pl.cds[k] = 0; for (const e of G.enemies) if (e.ai) for (const k in e.ai.cds) e.ai.cds[k] = 0; G.ui.toast('รีเซ็ตคูลดาวน์แล้ว'); });
   const god = btn('อมตะ: ปิด', () => { G.debug.god = !G.debug.god; god.textContent = 'อมตะ: ' + (G.debug.god ? 'เปิด' : 'ปิด'); });
   btn('ปลด/ล็อกพลังเซนทรี', () => { const on = !G.save.powers?.sentry; G.save.powers = { sentry: on }; if (!on) G.save.power = 'none'; G.saveGame(); G.ui.toast(on ? 'ปลดล็อกแล้ว' : 'ล็อกแล้ว'); });

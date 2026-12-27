@@ -1,27 +1,19 @@
 // ดาวน์โหลด ZIP เฉพาะโค้ดอัปเดตล่าสุด และแชร์ลิงก์เกม
 import JSZip from 'jszip';
 import { G } from '../../core';
-import { FILES } from './patchData';
-
-const README = `PAI B — อัปเดต SENTRY: THE POWER OF ONE MILLION SUNS
-ZIP นี้มีเฉพาะไฟล์ที่เพิ่ม/แก้ไข
-
-วิธีใช้: แตกไฟล์ทับที่ root ของ repo PAIRpg (โครงสร้างโฟลเดอร์ src/game/... ตรงกัน)
-แล้วรัน  npm ci  และ  npm run build  จากนั้น push ขึ้น main
-
-ควรสำรองหรือสร้าง branch ก่อน เพราะไฟล์ moves.ts, playerPower.ts, boss.ts, game.ts, ui.ts จะถูกเขียนทับ
-`;
 
 export async function downloadPatch() {
   G.ui.toast('กำลังสร้าง ZIP อัปเดต…');
   try {
+    // โหลดข้อมูลโค้ดเฉพาะตอนกดปุ่ม ไม่ถ่วงตอนเปิดเกม
+    const { FILES, README } = await import('./patchData');
     const zip = new JSZip();
     for (const p in FILES) zip.file(p, FILES[p]);
-    zip.file('src/game/pai/solar/patchData.ts', '// สร้างอัตโนมัติ\nexport const FILES: Record<string, string> = ' + JSON.stringify(FILES) + ';\n');
-    zip.file('README-SENTRY-UPDATE.txt', README);
+    zip.file('src/game/pai/solar/patchData.ts', '// สร้างอัตโนมัติ\nexport const README = ' + JSON.stringify(README) + ';\nexport const FILES: Record<string, string> = ' + JSON.stringify(FILES) + ';\n');
+    zip.file('README-UPDATE.txt', README);
     const a = document.createElement('a'); a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })); a.download = 'pai-b-sentry-update.zip';
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-    G.ui.toast('ดาวน์โหลดโค้ดอัปเดตแล้ว', 'good');
+    G.ui.toast(`ดาวน์โหลดโค้ดอัปเดตแล้ว (${Object.keys(FILES).length + 1} ไฟล์)`, 'good');
   } catch { G.ui.toast('สร้าง ZIP ไม่สำเร็จ', 'bad'); }
 }
 
