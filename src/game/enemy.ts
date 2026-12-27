@@ -1,4 +1,4 @@
-import { initBoss, updateBoss, updateDecoy, limitBossDamage } from './pai/boss';
+import { initBoss, updateBoss, updateDecoy, limitBossDamage, updateHeld } from './pai/boss';
 import * as THREE from 'three';
 import { G, V3, clamp, damp, dampAng, angDiff, yawOf, rnd } from './core';
 import { buildHumanoid, Animator, locoPose, sampleClip, CLIPS, applyPose, updateSecondary, flashRig, JI, Rig, P, STANCE } from './rig';
@@ -86,6 +86,7 @@ function steerMove(e: Enemy, dx: number, dz: number, speed: number, dt: number, 
 }
 
 export function updateEnemy(e: Enemy, dt: number) {
+  if ((e as any).held) { updateHeld(e, dt); return; } // ถูกจับอยู่ (SOLAR GRAB)
   if ((e as any).ai) { updateBoss(e, dt); return; }
   if (e.kind === 'void_decoy') { updateDecoy(e, dt); return; }
   const pl = G.pl; e.t += dt; e.ptime += dt;
@@ -336,6 +337,15 @@ export function killEnemy(e: Enemy) {
   G.onEnemyKilled?.(e);
   if ((e as any).ai) return; // บอสเซนทรีคุกเข่าค้างไว้
   setTimeout(() => { G.scene.remove(e.rig.root); e.bar?.remove(); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); }, 2600);
+}
+/** สกิล "ทิพ" ของผู้เล่น: ลบเป้าหมายหายไปทันที (หุ่นฝึกจะกลับมาใน 4 วิ) */
+export function eraseEnemy(e: Enemy) {
+  if (e.dead) return;
+  if (e.dummy) { e.rig.root.visible = false; setTimeout(() => (e.rig.root.visible = true), 4000); return; }
+  if (e.kind === 'void_decoy') { damageEnemy(e, 1); return; }
+  e.hp = 0; (e as any).held = false; killEnemy(e);
+  if ((e as any).ai) return; // บอสเซนทรียังต้องคุกเข่าเพื่อให้ฉากจบ/รับรางวัลทำงาน
+  G.scene.remove(e.rig.root); e.bar?.remove(); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1);
 }
 export function clearEnemies() { for (const e of G.enemies as Enemy[]) { G.scene.remove(e.rig.root); e.bar?.remove(); } G.enemies.length = 0; G.tokens.length = 0; for (const p of G.projs) G.scene.remove(p.mesh); G.projs.length = 0; G.rings.length = 0; G.zones.length = 0; G.resetWeaponFx?.(); }
 

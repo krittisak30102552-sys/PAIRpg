@@ -6,6 +6,8 @@ import { CLIPS, mkClip, sampleClip, applyPose, flashRig, Animator } from '../../
 import type { Spec } from '../../rig';
 import { sfx } from '../../audio';
 import { standIn, swayHair, endForm } from './form';
+import { playCutsceneMusic, pauseCutsceneMusic, stopCutsceneMusic } from './music';
+import { CUTIN_ART } from './cutinArt';
 import { makeAura, sprite, wash, SUN_WASH, gather, Aura } from './fx';
 
 interface Opts { pos: THREE.Vector3; yaw: number; scale: number; actor: THREE.Object3D; onEnd: () => void }
@@ -16,6 +18,7 @@ interface Cine {
   camPos: THREE.Vector3; camLook: THREE.Vector3; fov: number;
 }
 let cur: Cine | null = null;
+const AWAKEN_SEC = 10;
 export const cinemaActive = () => !!cur;
 
 const PREF = 'pai-b-cine-short';
@@ -68,13 +71,14 @@ export function playCinema(kind: 'awaken' | 'void', o: Opts) {
   rig.root.visible = false; // ไม่ให้ร่างของฉากเองถูกนับเป็นเพดาน
   const ceil = ceilingAt([0, 2, 4].map((d) => new V3(o.pos.x + Math.sin(yaw) * d, o.pos.y, o.pos.z + Math.cos(yaw) * d)));
   rig.root.visible = true;
-  const c: Cine = { ceil, kind, t: 0, dur: kind === 'awaken' ? 7.4 : 7, o, mode: G.mode, yaw, scene, rig, anim: new Animator(), aura, step: kind === 'awaken' ? awaken : voidShift, cleanup: [() => (o.actor.visible = true)], once: new Set(), camPos: G.camera.position.clone(), camLook: G.cam.look.clone(), fov: 50 };
+  const c: Cine = { ceil, kind, t: 0, dur: kind === 'awaken' ? AWAKEN_SEC : 7, o, mode: G.mode, yaw, scene, rig, anim: new Animator(), aura, step: kind === 'awaken' ? awaken : voidShift, cleanup: [() => (o.actor.visible = true)], once: new Set(), camPos: G.camera.position.clone(), camLook: G.cam.look.clone(), fov: 50 };
   cur = c; G.cine = { kind: 'solar', t: 0 };
   G.input.keys.clear(); G.input.attackHeld = false; G.input.blockHeld = false;
   // ซ่อนศัตรูที่อาจบังกล้อง
   for (const e of G.enemies) if (e.rig?.root && e.rig.root !== o.actor && e.rig.root.visible) { e.rig.root.visible = false; c.cleanup.push(() => (e.rig.root.visible = true)); }
   overlay(c);
   sfx(kind === 'awaken' ? 'levelup' : 'bossroar');
+  if (kind === 'awaken') playCutsceneMusic(); // หยุดเองเมื่อคัตซีนจบ/ข้าม/ยกเลิก
   stepCinema(0);
 }
 
@@ -86,7 +90,11 @@ function overlay(c: Cine) {
   root.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:30;overflow:hidden';
   const bar = 'position:absolute;left:0;right:0;height:8%;background:#000';
   const title = c.kind === 'awaken' ? ['SENTRY', 'THE POWER OF ONE MILLION SUNS', '#ffe59a'] : ['THE VOID', 'VOID TRANSFORMATION', '#c9a4ff'];
-  root.innerHTML = `<div style="${bar};top:0"></div><div style="${bar};bottom:0"></div>
+  // ภาพคัตอินแบบคอมิก: พื้นหลังเบลอเต็มจอ + กรอบภาพกลางจอ
+  const art = c.kind === 'awaken' ? `<div data-art style="position:absolute;inset:0;opacity:0;overflow:hidden;background:#1a0c00">
+      <img src="${CUTIN_ART}" alt="" style="position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(22px) brightness(.55) saturate(1.3)">
+      <img data-face src="${CUTIN_ART}" alt="SENTRY" style="position:absolute;left:50%;top:50%;height:100%;max-width:100%;object-fit:cover;object-position:50% 25%;transform:translate(-50%,-50%);box-shadow:0 0 60px 18px rgba(255,190,40,.65)"></div>` : '';
+  root.innerHTML = `${art}<div style="${bar};top:0"></div><div style="${bar};bottom:0"></div>
     <div data-title style="position:absolute;left:12px;right:12px;bottom:12%;text-align:center;opacity:0;text-shadow:0 2px 12px #000,0 0 22px #000">
       <div style="font:900 clamp(28px,7vw,58px)/1 Georgia,serif;letter-spacing:.22em;color:${title[2]}">${title[0]}</div>
       <div style="font:700 clamp(10px,2.4vw,16px)/1.8 system-ui;letter-spacing:.3em;color:#fff">${title[1]}</div></div>`;
@@ -103,12 +111,13 @@ function overlay(c: Cine) {
   const ui = document.getElementById('ui')!; style.className = 'solar-cine';
   const tint = wash(SUN_WASH), flash = wash('#fff'); tint.classList.add('solar-cine'); flash.classList.add('solar-cine'); flash.style.mixBlendMode = 'normal';
   ui.append(style, tint, flash, root);
-  (c as any).ui = { title: root.querySelector('[data-title]') as HTMLElement, tint, flash };
+  (c as any).ui = { title: root.querySelector('[data-title]') as HTMLElement, art: root.querySelector('[data-art]') as HTMLElement | null, face: root.querySelector('[data-face]') as HTMLElement | null, tint, flash };
   c.cleanup.push(() => { style.remove(); root.remove(); tint.remove(); flash.remove(); });
 }
-const uiOf = (c: Cine) => (c as any).ui as { title: HTMLElement; tint: HTMLElement; flash: HTMLElement };
+const uiOf = (c: Cine) => (c as any).ui as { title: HTMLElement; art: HTMLElement | null; face: HTMLElement | null; tint: HTMLElement; flash: HTMLElement };
 
 function teardown(c: Cine) {
+  stopCutsceneMusic();
   c.cleanup.forEach((f) => f());
   G.scene.remove(c.scene);
   c.scene.remove(c.rig.root); // ร่างถูกแคชไว้ใช้ซ้ำ
@@ -131,6 +140,7 @@ function finish() {
 export function stepCinema(rdt: number) {
   const c = cur; if (!c) return;
   if (G.mode !== c.mode || G.pl.dead) { abortCinema(); return; }
+  if (G.paused !== !!(c as any).paused) { (c as any).paused = !!G.paused; pauseCutsceneMusic(!!G.paused); }
   const dt = G.paused ? 0 : Math.min(rdt, 1 / 20) * (isShort() ? 2.4 : 1);
   c.t += dt;
   c.step(c, dt);
@@ -161,8 +171,13 @@ function pose(c: Cine, name: string, fade: number) { c.anim.set(name, fade); sam
 
 // ---------- X : SOLAR AWAKENING ----------
 function awaken(c: Cine, dt: number) {
-  const t = c.t, s = c.o.scale, ui = uiOf(c);
-  const hover = Math.max(0.2, Math.min(2.4 * s, c.ceil - 2.4 * s)) * sm(0, 1.6, t) + 0.4 * s + Math.sin(t * 2.4) * 0.04;
+  // ไทม์ไลน์เดิมออกแบบไว้ 7.4 วิ ยืดให้เต็ม 10 วิ
+  const t = c.t * (7.4 / AWAKEN_SEC), s = c.o.scale, ui = uiOf(c);
+  if (ui.art && ui.face) {
+    ui.art.style.opacity = String(sm(2.7, 3.1, t) * (1 - sm(4.7, 5.1, t)));
+    ui.face.style.transform = `translate(-50%,-50%) scale(${1 + sm(2.7, 5.1, t) * 0.14})`;
+  }
+  const hover = Math.max(0.2, Math.min(4.2 * s, c.ceil - 2.4 * s)) * sm(0, 2.4, t) + 0.4 * s + Math.sin(t * 2.4) * 0.04;
   c.rig.root.position.y = c.o.pos.y + hover;
   pose(c, t < 5.1 ? 'so_hover' : 'so_burst', t < 5.1 ? 0.01 : 0.28);
   swayHair(c.rig, t, 0.55 + sm(2, 4.4, t) * 0.75);

@@ -45,7 +45,7 @@ export function openDoomMenu() {
     `<button data-p="${id}" ${locked ? 'disabled' : ''} style="${BTN};display:block;width:100%;margin:8px 0;text-align:left;font-size:16px;height:auto;${cur === id ? 'border-color:#5be06b;background:#12301c' : ''}">${locked ? '🔒' : icon} <b>${name}</b>${cur === id ? ' <span style="color:#5be06b">✓ ใช้อยู่</span>' : ''}<br><small style="font-weight:400;opacity:.85">${desc}</small></button>`;
   const d = openOverlay(`<h2 style="margin:0 0 4px;color:#8fd0a0">ด็อกเตอร์ดูม</h2><p style="margin:0 0 10px;font-size:14px">"เลือกพลังที่เจ้าคู่ควร"</p>
     ${card('none', '⚔️', 'นักล่า', 'สกิลอุปกรณ์เดิม (Q E C V X G ตามอุปกรณ์ที่ถือ)', false)}
-    ${card('sentry', '☀️', 'พลังเซนทรี', has ? 'Q E C V X G กลายเป็นท่าเซนทรี (แทนสกิลอุปกรณ์ระหว่างสวม)' : 'วิธีปลดล็อก: ประตูมิติ → ล่าบอส → เซนทรี เอาชนะแล้วกดปุ่ม "ขโมย" ก่อนกลับ', !has)}
+    ${card('sentry', '☀️', 'พลังเซนทรี', has ? 'Q บินยิงต่อเนื่อง · E พุ่งกระแทก · C จับทุบ · V โล่อมตะ · X อัลติเมท · G ร่าง Void (แทนสกิลอุปกรณ์ระหว่างสวม)' : 'วิธีปลดล็อก: ประตูมิติ → ล่าบอส → เซนทรี เอาชนะแล้วกดปุ่ม "ขโมย" ก่อนกลับ', !has)}
     <button data-p="x" style="${BTN};margin-top:8px">ปิด</button>`);
   d.querySelectorAll('button[data-p]').forEach((b: any) => (b.onclick = () => {
     const p = b.dataset.p;

@@ -1,6 +1,5 @@
 
-import { sentryOn, powerCd } from './pai/playerPower';
-import { MOVE_NAMES, MOVE_ICONS } from './pai/moves';
+import { sentryOn, sentryHud } from './pai/playerPower';
 import { bossIsInvulnerable } from './pai/boss';
 import JSZip from 'jszip';
 import { downloadPatch, shareGame } from './pai/solar/share';
@@ -71,10 +70,10 @@ export function createUI(root: HTMLElement) {
     { const w = G.save.eq.weapon; const t = S.weaponTypeOf(w) as WeaponType; const kit = KITS[t];
       const paint = (b: HTMLElement, i: number) => {
         const sn = sentryOn();
-        const d = sn ? { name: MOVE_NAMES[i], icon: MOVE_ICONS[i], desc: 'พลังเซนทรี' } : kit.skills[i]; const cd = sn ? pl.cds['sn_' + i] || 0 : (w && pl.cds[t + '_' + i]) || 0; const has = sn || !!w;
+        const h = sn ? sentryHud(i) : null; const d = h || kit.skills[i]; const cd = h ? h.cd : (w && pl.cds[t + '_' + i]) || 0; const has = sn || !!w;
         const q = (c: string) => b.querySelector(c) as HTMLElement; const txt = (c: string, v: string) => { const n = q(c); if (n && n.textContent !== v) n.textContent = v; };
-        txt('.ic', has ? d.icon : '🚫'); txt('.nm', has ? d.name : '-'); txt('.ct', cd > 0 ? cd.toFixed(cd < 10 ? 1 : 0) : '');
-        q('.cd').style.height = cd > 0 ? clamp(cd / (sn ? powerCd(i) : skillCooldown(t, i)), 0, 1) * 100 + '%' : '0%';
+        txt('.ic', has ? d.icon : '🚫'); txt('.nm', has ? d.name : '-'); const shown = h && h.left > 0 ? h.left : cd; txt('.ct', shown > 0 ? shown.toFixed(shown < 10 ? 1 : 0) : '');
+        q('.cd').style.height = cd > 0 ? (h ? h.frac : clamp(cd / skillCooldown(t, i), 0, 1)) * 100 + '%' : '0%';
         const title = has ? `[${SKILL_KEYS[i]}] ${d.name} — ${d.desc}` : 'ไม่ได้ใส่อุปกรณ์'; if (b.title !== title) { b.title = title; b.style.setProperty('--c', sn ? '#ffc83a' : w ? kit.color : '#666'); }
         b.classList.toggle('nomp', !sn && pl.mp < SKILL_MP[i]); b.classList.toggle('ready', i === 5 && has && cd <= 0);
       };

@@ -710,7 +710,7 @@ function updateCamera(rdt: number, gdt: number) {
   let tDist = (armed ? 3.15 : 4.7) * c.zoom + (nearBoss ? 1.1 : 0) + (nE >= 3 ? 0.5 : 0) + (G.world.arena && nearBoss ? 4.2 : 0);
   if (pl.sprintOn) tDist += 0.35;
   c.dist = damp(c.dist, tDist + (G.skillZoom || 0), 5, rdt);
-  const fb = camTmp.set(pl.pos.x, pl.pos.y + 1.4 + (1 - c.sh) * 0.2 - (pl.state === 'dodge' ? 0.3 : 0), pl.pos.z);
+  const fb = camTmp.set(pl.pos.x, pl.pos.y + (pl.camLift || 0) * 0.85 + 1.4 + (1 - c.sh) * 0.2 - (pl.state === 'dodge' ? 0.3 : 0), pl.pos.z);
   if (!c.initFocus) { c.focus.copy(fb); c.initFocus = true; }
   const fl = 1 - Math.exp(-20 * rdt); c.focus.x += (fb.x - c.focus.x) * fl; c.focus.z += (fb.z - c.focus.z) * fl; c.focus.y += (fb.y - c.focus.y) * (1 - Math.exp(-9 * rdt));
   // Lock-on camera

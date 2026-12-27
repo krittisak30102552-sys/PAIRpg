@@ -9,6 +9,7 @@ import type { Enemy } from '../enemy';
 import { task, glowMat, flatMat, smoke, spray, circleMark, fanMark, flashMark, shockwave, up, RGB } from './vfx';
 import { pickSafe, ghost, initClips } from './moves';
 import type { Caster, Move } from './moves';
+import { playerUntouchable } from './status';
 import { strand } from './geo';
 
 const PUR: RGB = [0.45, 0.1, 0.85];
@@ -143,7 +144,7 @@ export function voidMove(id: VoidId, c: Caster, boss: Enemy): Move {
         dim(0.8, (() => { let n = 0; return () => ++n > 30; })());
         // ไม่ทันหยุด: ดาเมจหนัก (หลบไม่ได้ จึงไม่ถึงตาย)
         const pl = G.pl; const dmg = Math.min(Math.round(pl.maxHp * 0.35), Math.max(0, Math.ceil(pl.hp) - 1));
-        if (dmg > 0 && !pl.dead) { pl.hp -= dmg; G.fx.float(up(pl.pos, 2.2), String(dmg), 'hurt'); G.ui.hurt(); sfx('hurt'); G.shake = 0.8; }
+        if (dmg > 0 && !pl.dead && !playerUntouchable()) { pl.hp -= dmg; G.fx.float(up(pl.pos, 2.2), String(dmg), 'hurt'); G.ui.hurt(); sfx('hurt'); G.shake = 0.8; }
       }
     });
     return m;

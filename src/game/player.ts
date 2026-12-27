@@ -1,4 +1,5 @@
-import { sentryOn, castSentry, updatePlayerPower } from './pai/playerPower';
+import { sentryOn, castSentry, sentryPress, updatePlayerPower } from './pai/playerPower';
+import { sn, playerUntouchable } from './pai/status';
 import * as THREE from 'three';
 import { G, V3, clamp, damp, dampAng, angDiff, yawOf, rnd } from './core';
 import { buildHumanoid, Animator, locoPose, airPose, sampleClip, CLIPS, applyPose, updateSecondary, flashRig, setSwordHand, JI, P, STANCE, Rig, setAppearance } from './rig';
@@ -175,14 +176,14 @@ function counterAttack() {
 export function startBlock() { const pl = G.pl; if (!canControl() || !pl.armed || pl.dead) return; if (pl.state === 'free' && pl.st > 5) { pl.state = 'block'; pl.t = 0; pl.blockT = 0; } }
 export function endBlock() { const pl = G.pl; if (pl.state === 'block') { pl.state = 'free'; pl.t = 0; } }
 export function dodgePressed() { const pl = G.pl; if (!canControl() || pl.dead) return; const { ix, iy } = inputDir(); if (pl.state === 'free' || pl.state === 'block' || (pl.state === 'atk' && pl.u > pl.atk.h1) || pl.state === 'draw' || pl.state === 'sheathe') startDodge(ix, iy); }
-export function jumpPressed() { const pl = G.pl; if (!canControl() || pl.dead) return; if ((pl.state === 'free' || pl.state === 'block') && (pl.grounded || pl.coyote > 0) && pl.st >= 6) { pl.vy = 8.6; pl.grounded = false; pl.coyote = 0; pl.jumpT = 0; spendSt(CFG.stCosts.jump); sfx('jump'); if (pl.state === 'block') pl.state = 'free'; } }
+export function jumpPressed() { const pl = G.pl; if (!canControl() || pl.dead) return; const s = sn(); if (s.fly && G.input.touch) { s.alt = s.alt >= 5 ? 1.2 : s.alt + 1.9; return; } if ((pl.state === 'free' || pl.state === 'block') && (pl.grounded || pl.coyote > 0) && pl.st >= 6) { pl.vy = 8.6; pl.grounded = false; pl.coyote = 0; pl.jumpT = 0; spendSt(CFG.stCosts.jump); sfx('jump'); if (pl.state === 'block') pl.state = 'free'; } }
 
 // ================== สกิลอุปกรณ์ (ปุ่ม G) ==================
 // ================== สกิล Q E C V X G ตามอุปกรณ์ที่ถือ ==================
 export function skillCooldown(type: keyof typeof KITS, slot: number) { return (KITS[type].skills[slot].cd * (1 - G.D.cdr)) / (slot === 5 ? G.D.ultGain : 1); }
 export function useSkill(slot: number) {
   const pl = G.pl; if (!canControl() || pl.dead) return;
-  if (sentryOn()) { if (pl.state === 'free' || pl.state === 'block' || pl.state === 'draw' || pl.state === 'sheathe' || (pl.state === 'atk' && pl.u > pl.atk.h1)) castSentry(slot); return; }
+  if (sentryOn()) { if (sentryPress(slot)) return; if (pl.state === 'free' || pl.state === 'block' || pl.state === 'draw' || pl.state === 'sheathe' || (pl.state === 'atk' && pl.u > pl.atk.h1)) castSentry(slot); return; }
   if (!G.save.eq.weapon) { G.ui.toast('ไม่ได้ใส่อุปกรณ์ — ใช้สกิลไม่ได้', 'warn'); return; }
   if (pl.state !== 'free' && !(pl.state === 'atk' && pl.u > pl.atk.h1) && pl.state !== 'block') return;
   const type = curWeapon(); const key = type + '_' + slot; if (pl.cds[key] > 0) return;
@@ -222,6 +223,7 @@ G.spawnGhost = spawnGhost;
 // ================== รับดาเมจ ==================
 export function hurtPlayer(e: Enemy | null, mult: number, o: { kb?: number; dir?: THREE.Vector3; unblock?: boolean; proj?: boolean } = {}) {
   const pl = G.pl; if (pl.dead || G.mode !== 'dungeon' || G.run?.done) return; // ชนะแล้ว ไม่รับดาเมจ
+  if (playerUntouchable()) return; // โล่อมตะ / บินยิง / ร่าง Void / อัลติเมท
   const raw = (e ? e.atk : 10) * mult * rnd(0.95, 1.05);
   if (pl.stealth) return;
   if (pl.counterFn && e && !o.unblock) { const f = pl.counterFn; pl.counterFn = null; f(e); return; }
@@ -253,7 +255,7 @@ export function hurtPlayer(e: Enemy | null, mult: number, o: { kb?: number; dir?
   }
   const dmg = Math.max(1, Math.round(raw * (100 / (100 + G.D.def))));
   applyDamage(absorbDamage(dmg, e), false);
-  if (pl.dead) return;
+  if (pl.dead || sn().grab) return; // ถูกจับอยู่: ไม่เปลี่ยนท่า
   const kb = o.kb || 0;
   if (pl.state === 'skill' && pl.wcast?.armor) return; // super armor
   if (pl.state === 'atk' && pl.atkKey === 'heavy' && pl.u > pl.atk.h0 - 0.2) return;
@@ -292,6 +294,10 @@ export function updatePlayer(dt: number, rdt: number) {
   if (pl.state === 'dead') {
     pl.deadT += dt; pl.t += dt; pl.anim.set('dead', 0.12); sampleClip(CLIPS.death, pl.t, pl.anim.tgt); finishAnim(dt);
     if (pl.deadT > 2.6 && !pl.deadHandled) { pl.deadHandled = true; G.onPlayerDead(); } return;
+  }
+  const grab = sn().grab;
+  if (grab) { // ถูกบอสจับ: ลอยตามท่าของบอส ควบคุมไม่ได้
+    pl.state = 'knock'; pl.t = 0.3; pl.vel.set(0, 0, 0); pl.kbv.set(0, 0, 0); pl.anim.set('knock', 0.08); sampleClip(CLIPS.knock, 0.3, pl.anim.tgt); finishAnim(dt); pl.rig.root.position.y += grab.y; return;
   }
   const { ix, iy, mag } = ctrl ? inputDir() : { ix: 0, iy: 0, mag: 0 };
   const ctrlMove = ctrl || !!G.autoWish;
