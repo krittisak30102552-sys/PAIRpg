@@ -4,6 +4,7 @@ import { bossIsInvulnerable, bossExposed } from './pai/boss';
 import { SN_LV_IDS, SN_MAX_LV } from './pai/powerSkills';
 import JSZip from 'jszip';
 import { downloadPatch, shareGame } from './pai/solar/share';
+import { adminAction, adminHtml, isAdminCode } from './pai/admin';
 import { collectSources, SINGLE_FILE } from './platform';
 import { G, fmtNum, fmtTime, clamp } from './core';
 import { CFG, RARITIES, SLOTS, AFFIX_MAP, PASSIVES, STAT_INFO, DIFFS, BOSSES, DUNGEON, BOONS, APPEARANCE, ROOM_NAMES, POTION_PRICE } from './data';
@@ -420,10 +421,25 @@ export function createUI(root: HTMLElement) {
   function showMenuBase() {
     cur = 'menu'; menu.classList.remove('hidden'); modal.classList.add('hidden'); modal.innerHTML = ''; G.uiOpen = false;
     const has = S.hasSave() && G.hasSave;
-    menu.innerHTML = `<div class="mwrap"><div class="logo"><div class="l0">โลกแฟนตาซีแอ็กชัน 3 มิติ</div><h1>PAI<br>B</h1><div class="l1">นักล่าแห่งห้วงลึก</div></div>
+    menu.innerHTML = `<div class="mwrap"><div class="logo"><div class="l0">โลกแฟนตาซีแอ็กชัน 3 มิติ</div><h1>PAI <br>B</h1><div class="l1">นักล่าแห่งห้วงลึก</div></div>
     <div class="mbtns"><button data-a="m-continue" ${has ? '' : 'disabled'}><i></i>เล่นต่อ</button><button data-a="m-new"><i></i>เริ่มเกมใหม่</button><button data-a="m-settings"><i></i>ตั้งค่า</button><button data-a="m-help"><i></i>วิธีเล่น</button><button data-a="m-save"><i></i>จัดการเซฟ</button></div>
+    <div class="mcmd"><input id="cmd-in" type="text" placeholder="พิมพ์คำสั่ง…" aria-label="ช่องคำสั่ง" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button data-a="cmd-go">ตกลง</button></div>
     <div class="mfoot"><button data-a="dl-zip">⬇ ซอร์สโค้ด (ZIP)</button><button data-a="dl-html">⬇ ไฟล์เกม (HTML)</button><span>เล่นฟรี · ไม่ต้องสมัคร · บันทึกอัตโนมัติ · รองรับมือถือ</span></div></div><div class="mhint">ประตูมิติรออยู่ในบ้านพักนักล่า…</div><div style="position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;z-index:5"><button data-a="share" style="padding:8px 12px;border-radius:18px;border:1px solid #e0b040;background:rgba(6,10,20,.88);color:#ffe9a8;font-size:13px;pointer-events:auto;touch-action:manipulation">🔗 แชร์เกม</button><button data-a="dl-patch" style="padding:8px 12px;border-radius:18px;border:1px solid #e0b040;background:rgba(6,10,20,.88);color:#ffe9a8;font-size:13px;pointer-events:auto;touch-action:manipulation">⬇ โค้ดอัปเดต (ZIP)</button></div>`;
   }
+  // ---------- แอดมิน (ช่องคำสั่งหน้าเข้าเกม) ----------
+  let adminPage: 'main' | 'power' = 'main';
+  const renderAdmin = () => { modal.innerHTML = `<div class="ui-panel sm">${head('🛠 เมนูแอดมิน')}${adminHtml(adminPage)}</div>`; };
+  const runCommand = () => {
+    const input = $('#cmd-in', menu) as HTMLInputElement | null; if (!input) return;
+    if (!isAdminCode(input.value)) { if (input.value.trim()) ui.toast('ไม่รู้จักคำสั่งนี้', 'warn'); input.value = ''; return; }
+    input.blur(); menu.classList.add('hidden'); adminPage = 'main'; open('admin', '', 'sm'); renderAdmin();
+  };
+  menu.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.target as HTMLElement).id === 'cmd-in') { ev.preventDefault(); runCommand(); } });
+  // กดเลข 1–4 แทนการคลิกได้
+  window.addEventListener('keydown', (ev) => {
+    if (cur !== 'admin' || ev.repeat || !/^[1-9]$/.test(ev.key)) return;
+    (modal.querySelectorAll('.menulist button')[+ev.key - 1] as HTMLButtonElement | undefined)?.click();
+  });
   ui.showMenu = () => { showMenuBase(); }; ui.hideMenu = () => { menu.classList.add('hidden'); cur = ''; G.uiOpen = false; modal.classList.add('hidden'); };
 
   // ---------- Downloads ----------
@@ -460,6 +476,8 @@ export function createUI(root: HTMLElement) {
       case 'm-settings': menu.classList.add('hidden'); open('settings', '', 'sm'); renderSettings('m-back'); break;
       case 'm-help': menu.classList.add('hidden'); ui.openHelp('m-back'); break;
       case 'm-save': menu.classList.add('hidden'); open('savem', '', 'sm'); renderSave('m-back'); break;
+      case 'cmd-go': runCommand(); break;
+      case 'adm': if (cur !== 'admin') break; adminPage = adminAction(id, v); renderAdmin(); break;
       case 'm-back': cur = ''; modal.classList.add('hidden'); modal.innerHTML = ''; G.uiOpen = false; showMenuBase(); break;
       case 'open-inv': if (cur === 'pause') { G.paused = false; closeModal(); } if (!G.uiOpen) ui.openInventory(); else ui.openInventory(); break;
       case 'open-skills': if (!G.uiOpen) ui.openSkills(); break; case 'open-stats': if (!G.uiOpen) ui.openStats(); break;

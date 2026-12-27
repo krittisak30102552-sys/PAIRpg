@@ -1,6 +1,7 @@
 // กันกระตุกตอนร่ายสกิล: เอฟเฟกต์สร้างวัสดุใหม่แล้ว dispose ทุกครั้ง พอไม่มีใครใช้ Three.js จะลบ shader program ทิ้ง
 // และต้องคอมไพล์ใหม่ตอนร่ายครั้งถัดไป จึงคอมไพล์ "ตัวแทน" ของวัสดุแต่ละชนิดไว้ล่วงหน้าและถือไว้ตลอด (ไม่ถูกเพิ่มเข้าฉาก)
 import * as THREE from 'three';
+import { trailMaterial } from './dashTrail';
 
 let keepers: THREE.Group | null = null;
 
@@ -23,6 +24,8 @@ function build() {
   for (const m of mats) g.add(new THREE.Mesh(geo, m));
   g.add(new THREE.Sprite(new THREE.SpriteMaterial({ ...add, map })));
   g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ transparent: true })));
+  // เงาตามท่า C (InstancedMesh + สีต่อชิ้น เป็น shader คนละโปรแกรม)
+  const trail = new THREE.InstancedMesh(geo, trailMaterial(), 1); trail.setColorAt(0, new THREE.Color()); g.add(trail);
   return g;
 }
 

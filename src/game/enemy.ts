@@ -1,3 +1,4 @@
+import { sentryCut, SENTRY_VS_SENTRY } from './pai/status';
 import { initBoss, updateBoss, updateDecoy, limitBossDamage, updateHeld } from './pai/boss';
 import * as THREE from 'three';
 import { G, V3, clamp, damp, dampAng, angDiff, yawOf, rnd } from './core';
@@ -294,6 +295,7 @@ export function damageEnemy(e: Enemy, mult: number, o: { skill?: boolean; kb?: n
   dmg *= 100 / (100 + e.defn);
   if (crit) dmg *= D.critDmg / 100;
   dmg *= rnd(0.95, 1.05);
+  dmg *= sentryCut(e);
   dmg = Math.max(1, Math.round(dmg));
   if (e.kind === 'void_decoy') { e.dead = true; G.fx.burst(new V3(e.pos.x, e.pos.y + 2, e.pos.z), 30, [0.4, 0.1, 0.8], 2, 0.3); G.scene.remove(e.rig.root); e.bar?.remove(); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1); G.ui.toast('นั่นคือร่างเงา!', 'warn'); return dmg; }
   dmg = limitBossDamage(e, dmg); if (dmg <= 0) return 0;
@@ -325,7 +327,7 @@ export function damageEnemy(e: Enemy, mult: number, o: { skill?: boolean; kb?: n
 }
 /** ดาเมจสะท้อน: ค่าตายตัว ไม่คิดเกราะ/คริ */
 export function reflectDamage(e: Enemy, dmg: number) {
-  if (e.dead) return; dmg = limitBossDamage(e, dmg); if (dmg <= 0) return; e.hp -= dmg; e.dmgTaken += dmg; e.flash = 1;
+  if (e.dead) return; dmg = limitBossDamage(e, Math.max(1, Math.round(dmg * sentryCut(e)))); if (dmg <= 0) return; e.hp -= dmg; e.dmgTaken += dmg; e.flash = 1;
   G.fx.float(new V3(e.pos.x, e.pos.y + e.height + 0.2, e.pos.z), 'สะท้อน ' + dmg, 'tag');
   if (e.hp <= 0) killEnemy(e);
 }
@@ -346,6 +348,14 @@ export function eraseEnemy(e: Enemy) {
   e.hp = 0; (e as any).held = false; killEnemy(e);
   if ((e as any).ai) return; // บอสเซนทรียังต้องคุกเข่าเพื่อให้ฉากจบ/รับรางวัลทำงาน
   G.scene.remove(e.rig.root); e.bar?.remove(); const i = G.enemies.indexOf(e); if (i >= 0) G.enemies.splice(i, 1);
+}
+/** "ทิพ" ใส่บอสเซนทรี: ลบหายทั้งตัวไม่ได้ กินเลือดสูงสุด 50% (ยังผ่านเกณฑ์เปลี่ยนเฟสตามปกติ) */
+export function halfErase(e: Enemy) {
+  if (e.dead) return;
+  const dmg = limitBossDamage(e, Math.ceil(e.maxHp * SENTRY_VS_SENTRY)); if (dmg <= 0) return;
+  e.hp -= dmg; e.dmgTaken += dmg; e.flash = 1; e.alerted = true;
+  G.fx.float(new V3(e.pos.x, e.pos.y + e.height + 0.2, e.pos.z), String(dmg), 'crit');
+  if (e.hp <= 0) killEnemy(e);
 }
 export function clearEnemies() { for (const e of G.enemies as Enemy[]) { G.scene.remove(e.rig.root); e.bar?.remove(); } G.enemies.length = 0; G.tokens.length = 0; for (const p of G.projs) G.scene.remove(p.mesh); G.projs.length = 0; G.rings.length = 0; G.zones.length = 0; G.resetWeaponFx?.(); }
 

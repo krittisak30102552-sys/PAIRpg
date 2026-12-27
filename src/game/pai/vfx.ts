@@ -7,7 +7,8 @@ let tasks: Task[] = [];
 
 function free(k: Task) {
   k.done = true;
-  for (const o of k.objs) { o.parent?.remove(o); o.traverse((x: any) => { if (x.userData.shared) return; x.geometry?.dispose(); x.material?.dispose?.(); }); }
+  for (const o of k.objs) { o.parent?.remove(o); o.traverse((x: any) => { if (x.userData.shared) return; if (x.isInstancedMesh) x.dispose(); // คืน buffer ของ instance
+ x.geometry?.dispose(); x.material?.dispose?.(); }); }
 }
 /** เริ่มงานเอฟเฟกต์: upd คืน true เมื่อจบ */
 export function task(owner: 'boss' | 'player', upd: Task['upd'], ...objs: THREE.Object3D[]) {

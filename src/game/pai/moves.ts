@@ -5,9 +5,10 @@ import { CLIPS, mkClip } from '../rig';
 import type { Rig, Spec } from '../rig';
 import { sfx } from '../audio';
 import { task, pal, glowMat, flatMat, spray, smoke, circleMark, lineMark, aimMark, flashMark, shockwave, scorch, screenFlash, up } from './vfx';
-import { solarBeam, solarAura, pillar, redSigil, wash, domGuard, SUN_WASH, gather, sprite, ribbon, speedLines } from './solar/fx';
+import { solarBeam, solarAura, pillar, redSigil, wash, domGuard, SUN_WASH, gather, sprite, speedLines } from './solar/fx';
 import { formLift, setFormLift } from './solar/form';
 import { topView } from './solar/cinema';
+import { dashTrail } from './dashTrail';
 
 export interface Caster {
   boss: boolean; dark: boolean; rig: Rig; pos: THREE.Vector3; height: number; lift: number;
@@ -162,10 +163,11 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
   }
   if (id === 2) { // ===== C พุ่งจับ → ต่อยลอยฟ้า → ทุบลงพื้น =====
     const range = c.boss ? 30 : 16, speed = c.boss ? 36 : 32, wind = c.boss ? 0.75 : 0.12, reach = c.boss ? 2.4 : 1.8, H = c.boss ? 9 : 8;
+    let trail: ReturnType<typeof dashTrail> | null = null;
     let tc = -1, gone = 0, grip: Grip | null = null, mk: THREE.Object3D | null = null, gx = 0, gz = 0;
     const letGo = () => { grip?.release(); grip = null; };
     const m: Move = make('sn_grab', wind + range / speed + 2, (u, dt) => {
-      if (at('start', true)) { ends.push(letGo, handGlow(owner, c, 0.1 * c.height / 1.86)); sfx('jump'); if (c.boss) { mk = lineMark(range, reach * 2); ends.push(task(owner, () => false, mk)); } }
+      if (at('start', true)) { trail = dashTrail(owner, col.mid); ends.push(trail.close, letGo, handGlow(owner, c, 0.1 * c.height / 1.86)); sfx('jump'); if (c.boss) { mk = lineMark(range, reach * 2); ends.push(task(owner, () => false, mk)); } }
       if (u < wind) { if (u < wind - 0.25 || !c.boss) face(12, dt); if (mk) aimMark(mk, c.pos, c.yaw()); return; }
       if (tc < 0) { // พุ่งเข้าหา (ผู้เล่นตามเป้าได้ บอสพุ่งตรงเพื่อให้หลบได้)
         if (mk) mk.visible = false;
@@ -173,7 +175,7 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
         const step = Math.min(speed * dt, range - gone), n = Math.max(1, Math.ceil(step / 0.5)); const prev = up(c.pos, 0);
         grip = c.grab(inCircle(c.pos, reach));
         for (let i = 0; i < n && !grip; i++) { c.move((Math.sin(c.yaw()) * step) / n, (Math.cos(c.yaw()) * step) / n); grip = c.grab(inCircle(c.pos, reach)); }
-        gone += step; ribbon(owner, prev, up(c.pos, 0), c.height); ghost(owner, c.rig, col.mid, 0.4); spray(up(c.pos, c.height * 0.5), col.p, 6, 1.2, 0.3, 0.35);
+        gone += step; trail?.streak(prev, up(c.pos, 0), c.height); trail?.ghost(c.rig); spray(up(c.pos, c.height * 0.5), col.p, 6, 1.2, 0.3, 0.35);
         if (grip || gone >= range - 0.01) { tc = u; if (grip) { gx = grip.pos.x; gz = grip.pos.z; m.dur = u + 1.95; } else m.dur = u + 0.45; }
         return;
       }
@@ -193,7 +195,7 @@ export function sentryMove(id: number, c: Caster, safeDist = 8): Move {
       }
       if (k > 0.25 && k < 1.15) spray(new V3(tx, hy + 0.6, tz), col.p, 3, 0.8, 0.26, 0.4);
       if (at('down', k >= 1.15)) sfx('heavy');
-      if (k >= 1.15 && k < 1.4) { spray(new V3(tx, hy + 0.8, tz), col.p2, 14, 1.2, 0.45, 0.45); ghost(owner, c.rig, col.mid, 0.25); }
+      if (k >= 1.15 && k < 1.4) { spray(new V3(tx, hy + 0.8, tz), col.p2, 14, 1.2, 0.45, 0.45); trail?.ghost(c.rig); }
       if (at('impact', k >= 1.4)) {
         grip.set(tx, 0, tz); const p = new V3(tx, 0, tz); grip.hurt(c.boss ? 1.6 : 14); letGo();
         shockwave(owner, p, 8, c.dark); shockwave(owner, p, 5, c.dark, 0.3); scorch(owner, p, 3.4, c.dark, 6); pillar(owner, p, 14, 2, 0.7, c.dark);

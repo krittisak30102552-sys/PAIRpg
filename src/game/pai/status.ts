@@ -22,3 +22,8 @@ export function playerUntouchable() {
   const s = G.pl?.sn as SnState | undefined;
   return !!s && (s.shield > 0 || s.void > 0 || s.fly || s.nova);
 }
+
+/** ใช้พลังเซนทรีสู้กับบอสเซนทรี = ดาเมจของผู้เล่นเหลือ 50% (ศัตรู/บอสอื่นแรงเท่าเดิม) */
+export const SENTRY_VS_SENTRY = 0.5;
+export const sentryCut = (e: { kind: string }) =>
+  e.kind === 'boss_sentry' && G.save?.power === 'sentry' && !!G.save.powers?.sentry ? SENTRY_VS_SENTRY : 1;

@@ -27,6 +27,8 @@ interface AI {
   eternal: boolean; voidRig: HeroRig | null;
 }
 const FORM = 1.6, VOID_SCALE = FORM * 1.3;
+/** ตัวคูณดาเมจทุกท่าของบอสเซนทรี */
+export const BOSS_DMG = 2;
 /** "ทิพ": ตามตัว FOLLOW วิ → ล็อก → อีก FUSE วิระเบิด · ความเร็ววงช้ากว่าผู้เล่นเดิน (3.7–4.6) */
 export const TIP = { radius: 2.6, follow: 1.0, fuse: 1.1, speed: 3.2, expose: 3.2 };
 const aiOf = (e: Enemy) => (e as any).ai as AI | undefined;
@@ -47,7 +49,7 @@ export function initBoss(e: Enemy) {
       const pl = G.pl; if (pl.dead || !test(pl.pos, 0.45)) return [];
       const dir = new V3(pl.pos.x - from.x, 0, pl.pos.z - from.z); if (dir.lengthSq() < 0.01) dir.set(Math.sin(e.yaw), 0, Math.cos(e.yaw));
       pl.invuln = pl.state === 'dodge' ? pl.invuln : 0; // ท่าบอสไม่ถูกกันด้วยช่วงอมตะหลังโดนตี (หลบกลิ้งยังใช้ได้)
-      G.hurtPlayer(e, mult, { kb: Math.min(kb, 6), dir: dir.normalize(), unblock: true }); return [pl];
+      G.hurtPlayer(e, mult * BOSS_DMG, { kb: Math.min(kb, 6), dir: dir.normalize(), unblock: true }); return [pl];
     },
     shield: (sec) => { ai.shieldT = sec; G.ui.toast('บอสเปิดโล่อมตะ — หลบรอให้โล่หมด', 'warn'); },
     grab: (test) => { // หลบกลิ้ง / โล่ / ร่าง Void กันการจับได้
@@ -56,7 +58,7 @@ export function initBoss(e: Enemy) {
       return {
         pos: pl.pos, radius: 0.45,
         set: (x, y, z) => { if (!s.grab) return; G.world.move(pl.pos, x - pl.pos.x, z - pl.pos.z, 0.4, 1.8, 0.5); s.grab.y = y; },
-        hurt: (mult) => { pl.invuln = 0; G.hurtPlayer(e, mult, { unblock: true }); },
+        hurt: (mult) => { pl.invuln = 0; G.hurtPlayer(e, mult * BOSS_DMG, { unblock: true }); },
         release: () => { if (!s.grab) return; s.grab = null; if (!pl.dead) { pl.state = 'free'; pl.t = 0; pl.invuln = 1; } },
       };
     },

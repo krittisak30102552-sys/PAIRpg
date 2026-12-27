@@ -1,7 +1,7 @@
 // พลังเซนทรีฝั่งผู้เล่น: เล็งตามกล้อง + ช่วยล็อกเป้า ไม่มีพื้นเตือน
 import * as THREE from 'three';
 import { G, V3, yawOf, clamp, damp } from '../core';
-import { damageEnemy, eraseEnemy } from '../enemy';
+import { damageEnemy, eraseEnemy, halfErase } from '../enemy';
 import type { Enemy } from '../enemy';
 import { targets } from '../weaponSkills';
 import { sentryMove, initClips, PLAYER_CD, MOVE_NAMES, MOVE_ICONS, SHIELD_SEC, VOID_SEC, Caster, Move, Grip } from './moves';
@@ -41,9 +41,6 @@ function acquire(live: boolean): () => THREE.Vector3 {
   return () => (best && !best.dead ? best.pos.clone().setY(0) : fallback.clone());
 }
 
-/** สกิลเซนทรีของผู้เล่นใช้กับบอสเซนทรี: ดาเมจลดลง 50% */
-const bossCut = (e: any) => (e.ai ? 0.5 : 1);
-
 /** จับศัตรูค้างกลางอากาศ (updateEnemy จะข้าม AI ของตัวที่ held) */
 function gripEnemy(e: Enemy, power: number): Grip {
   const y0 = e.pos.y; const h = e as any;
@@ -52,7 +49,7 @@ function gripEnemy(e: Enemy, power: number): Grip {
   return {
     pos: e.pos, radius: e.def.radius,
     set: (x, y, z) => { if (!e.dummy) G.world.move(e.pos, x - e.pos.x, z - e.pos.z, e.def.radius, 2.5, 0.5); e.pos.y = y0 + y; },
-    hurt: (mult) => { if (!e.dead) damageEnemy(e, mult * power * bossCut(e), { skill: true, heavy: true, stg: 60 }); },
+    hurt: (mult) => { if (!e.dead) damageEnemy(e, mult * power, { skill: true, heavy: true, stg: 60 }); },
     release: () => { h.held = false; e.pos.y = y0; if (!e.dead && !h.ai) { e.state = 'stagger'; e.t = 0; e.ttl = 0.9; } },
   };
 }
@@ -108,8 +105,9 @@ function castTip() {
   }
   const p = e.pos.clone(), r = clamp(e.def.radius * 3.2, 2.2, 5), h = e.height;
   G.fx.float(new V3(p.x, p.y + h + 0.8, p.z), 'ทิพ', 'tag');
-  eraseEnemy(e);
-  if (pl.lock === e) pl.lock = null;
+  if (e.kind === 'boss_sentry') halfErase(e);
+  else eraseEnemy(e);
+  if (e.dead && pl.lock === e) pl.lock = null;
   tipErase(p, h, r, 'player');
 }
 
@@ -127,7 +125,7 @@ function release(slot: number) {
       for (const e of targets()) {
         if (except?.has(e) || Math.abs(e.pos.y - pl.pos.y) > 4 || !test(e.pos, e.def.radius)) continue;
         const dir = new V3(e.pos.x - from.x, 0, e.pos.z - from.z).normalize();
-        damageEnemy(e, mult * snMul(slot) * bossCut(e), { skill: true, kb, stg: kb * 4, dir }); out.push(e);
+        damageEnemy(e, mult * snMul(slot), { skill: true, kb, stg: kb * 4, dir }); out.push(e);
       }
       return out;
     },
