@@ -50,7 +50,8 @@ export function createPlayer() {
 }
 
 // ---- อุปกรณ์ที่ถืออยู่ ----
-export const curWeapon = () => weaponType(G.save.eq.weapon);
+// เปิดพลังเซนทรี: เก็บอุปกรณ์ ใช้หมัดเปล่า (สไตล์สนับมือ แต่ไม่แสดงโมเดลอุปกรณ์)
+export const curWeapon = () => (sentryOn() ? 'knuckle' : weaponType(G.save.eq.weapon));
 function attackFor(key: string): PAtk {
   const d = weaponDef(curWeapon()); const own = d.attacks?.[key]; if (own) return own;
   if (d.ranged) return d.attacks!.a1;
@@ -58,13 +59,13 @@ function attackFor(key: string): PAtk {
 }
 export function setWeaponLook() {
   const pl = G.pl; const w = G.save.eq.weapon;
-  const id = w ? w.id : '';
+  const id = sentryOn() ? 'sentry' : w ? w.id : '';
   if (pl.weaponId !== id) { // เปลี่ยน/ถอดอุปกรณ์: ยกเลิกท่าที่ค้างอยู่ (คูลดาวน์ไม่รีเซ็ต)
     pl.weaponId = id; resetWeaponFx(); pl.wcast = null; // ล้างเอฟเฟค/บัฟ/อัญเชิญของอุปกรณ์เก่าทั้งหมด
     if (pl.state === 'atk' || pl.state === 'charge' || (pl.state === 'skill' && pl.skill.startsWith('w_'))) { pl.state = 'free'; pl.skill = ''; pl.t = 0; }
     pl.queued = false; pl.comboT = 0; pl.comboKey = 'a1'; pl.heavyMul = 1; pl.wcast = null;
   }
-  syncWeaponModel(pl.rig, curWeapon(), !!w); const r = w ? RARITIES[w.rarity] : RARITIES[0];
+  syncWeaponModel(pl.rig, curWeapon(), !!w && !sentryOn()); const r = w ? RARITIES[w.rarity] : RARITIES[0];
   const col = r.color === 'rainbow' ? '#ff9ad8' : r.color;
   pl.trail.setColor(w && w.rarity >= 2 ? col : '#7fe8ff');
   for (const m of pl.rig.weaponGlow) m.color.set(w && w.rarity >= 2 ? col : '#59d6ff').multiplyScalar(2.4);
@@ -453,7 +454,7 @@ export function updatePlayer(dt: number, rdt: number) {
   void fade;
   an.update(dt);
   applyPose(rig, an.cur);
-  syncWeaponModel(rig, curWeapon(), !!G.save.eq.weapon);
+  syncWeaponModel(rig, curWeapon(), !!G.save.eq.weapon && !sentryOn());
   if (pl.state !== 'skill') { pl.hopY = 0; pl.rollA = 0; pl.counterFn = null; }
   rig.root.position.copy(pl.pos); rig.root.position.y += pl.hopY; rig.root.rotation.y = pl.yaw; rig.body.rotation.x += pl.rollA;
   const ax = (pl.vel.x - pl.pvel.x) / Math.max(dt, 1e-3), az = (pl.vel.z - pl.pvel.z) / Math.max(dt, 1e-3); pl.pvel.copy(pl.vel);

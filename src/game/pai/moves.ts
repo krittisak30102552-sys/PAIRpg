@@ -56,7 +56,7 @@ export const PLAYER_CD = [10, 10, 8, 30, 60, 60];
 export const BOSS_CD = [24, 12, 10, 40, 55, 60];
 /** ระยะเวลา (วิ) — ฝั่งบอสสั้นลงเพื่อไม่ให้ฆ่าไม่ได้ */
 export const BEAM_SEC = { player: 15, boss: 7 };
-export const SHIELD_SEC = { player: 100, boss: 6 };
+export const SHIELD_SEC = { player: 30, boss: 6 };
 export const VOID_SEC = { player: 60, boss: 18 };
 
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);

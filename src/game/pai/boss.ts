@@ -1,4 +1,4 @@
-// AI บอสเซนทรี: เฟส 1 (ร่างเซนทรี) → 50% G เปลี่ยนร่าง → The Void → 20% G มืด → แพ้แล้วคืนร่างคุกเข่า
+// AI บอสเซนทรี: เฟส 1 (ร่างเซนทรี) → 30% G เปลี่ยนร่าง → The Void → 20% G มืด → แพ้แล้วคืนร่างคุกเข่า
 import * as THREE from 'three';
 import { G, V3, rnd, angDiff, yawOf, clamp } from '../core';
 import { CLIPS, sampleClip, locoPose, applyPose, flashRig, Animator } from '../rig';
@@ -29,7 +29,7 @@ const aiOf = (e: Enemy) => (e as any).ai as AI | undefined;
 
 export function initBoss(e: Enemy) {
   initClips();
-  const ai: AI = { stage: 0, floor: 0.5, invuln: false, pending: false, move: null, u: 0, speed: 1, rest: 2, cds: {}, lastKind: 'void', caster: null as any, lift: 0, t: 0, playerDead: false, defeated: false, decor: null, base: null, skill: -1, qStop: 6, shieldT: 0, bubble: null, voidT: 0, exposeT: 0, tempVoid: false, noteT: 0 };
+  const ai: AI = { stage: 0, floor: 0.3, invuln: false, pending: false, move: null, u: 0, speed: 1, rest: 2, cds: {}, lastKind: 'void', caster: null as any, lift: 0, t: 0, playerDead: false, defeated: false, decor: null, base: null, skill: -1, qStop: 6, shieldT: 0, bubble: null, voidT: 0, exposeT: 0, tempVoid: false, noteT: 0 };
   ai.cds = { s0: 7, s3: 14, s4: 30, s5: 22 }; // ไม่ให้เปิดท่าใหญ่ทันทีตอนเริ่มสู้
   (e as any).ai = ai;
   e.def = { ...e.def };
