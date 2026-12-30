@@ -393,6 +393,7 @@ export function createUI(root: HTMLElement) {
     setBack = back; const st = G.save.settings;
     modal.innerHTML = `<div class="ui-panel sm">${head('ตั้งค่า')}<div class="setb"><div class="sl"><span>คุณภาพกราฟิก</span><div class="fl">${['ต่ำ (มือถือ)', 'กลาง', 'สูง'].map((n, i) => `<button class="${st.quality === i ? 'on' : ''}" data-a="quality" data-v="${i}">${n}</button>`).join('')}</div></div>
     <div class="sl"><span>โมเดลตัวละคร</span><div class="fl">${[['classic', 'เดิม'], ['robe', 'เสื้อคลุม A (สมจริง)'], ['robe_anime', 'เสื้อคลุม B (อนิเมะ)']].map(([k, n]) => `<button class="${(st.model || 'classic') === k ? 'on' : ''}" data-a="model" data-v="${k}">${n}</button>`).join('')}</div></div>
+    <div class="sl"><span>หน้าจอ</span><div class="fl"><button data-a="fullscreen">⛶ เต็มหน้าจอ</button></div></div>
     ${slider('s-sens', 'ความไวเมาส์', 0.3, 2.5, 0.1, st.sens)}${slider('s-fov', 'มุมมอง FOV', 60, 80, 1, st.fov)}${slider('s-vol', 'ระดับเสียง', 0, 1, 0.05, st.volume)}
     <label class="ck"><input type="checkbox" id="s-shake" ${st.shake ? 'checked' : ''}> สั่นกล้องเมื่อโจมตี</label><label class="ck"><input type="checkbox" id="s-music" ${st.music ? 'checked' : ''}> เพลงประกอบ</label><label class="ck"><input type="checkbox" id="s-fps" ${st.fps ? 'checked' : ''}> แสดงข้อมูลประสิทธิภาพ (F3)</label>
     <label class="ck"><input type="checkbox" id="s-touch" ${document.body.classList.contains('touch') ? 'checked' : ''}> แสดงปุ่มควบคุมบนหน้าจอ (มือถือ/ไม่มี Pointer Lock)</label>
@@ -547,6 +548,7 @@ export function createUI(root: HTMLElement) {
       case 'dggo': closeModal(); G.startRun(dgMode, dgDiff, dgMode === 'boss' ? dgBoss : 'boss_abyss'); break;
       case 'quality': G.applyQuality(+v); renderSettings(cur === 'settings' && G.mode === 'menu' ? 'm-back' : 'pausebk'); break;
       case 'model': G.setHeroModel(v); renderSettings(setBack); break;
+       case 'fullscreen': window.dispatchEvent(new Event('pai-toggle-fullscreen')); break;
       case 'boon': { const cb = ui.boonCb; closeModal(true, true); cb?.(id); break; }
       case 'dl-zip': downloadZip(); break; case 'dl-patch': void downloadPatch(); break; case 'share': void shareGame(); break; case 'dl-html': downloadHtml(); break;
       case 'exp': dlBlob(new Blob([JSON.stringify(G.save)], { type: 'application/json' }), 'pai-b-save.json'); ui.toast('ส่งออกเซฟแล้ว'); break;
