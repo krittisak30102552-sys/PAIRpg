@@ -19,7 +19,12 @@ export default function GameClient() {
       setIsFullscreen(document.fullscreenElement === shellRef.current);
     };
     document.addEventListener("fullscreenchange", syncFullscreen);
-    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+    const onSettingsFullscreen = () => { void toggleFullscreen(); };
+    window.addEventListener("pai-toggle-fullscreen", onSettingsFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      window.removeEventListener("pai-toggle-fullscreen", onSettingsFullscreen);
+    };
   }, []);
 
   const toggleFullscreen = async () => {
